@@ -17,6 +17,7 @@ declare module 'vue' {
     CardStatisticsHorizontal: typeof import('./src/@core/components/cards/CardStatisticsHorizontal.vue')['default']
     CardStatisticsVertical: typeof import('./src/@core/components/cards/CardStatisticsVertical.vue')['default']
     CardStatisticsWithImages: typeof import('./src/@core/components/cards/CardStatisticsWithImages.vue')['default']
+    ChangeHistoryList: typeof import('./src/components/history/ChangeHistoryList.vue')['default']
     ConnectivityFilter: typeof import('./src/components/mapping/ConnectivityFilter.vue')['default']
     ErrorHeader: typeof import('./src/components/ErrorHeader.vue')['default']
     FilterGroup: typeof import('./src/components/mapping/FilterGroup.vue')['default']

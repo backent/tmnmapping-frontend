@@ -42,6 +42,7 @@ export const apiConfig = {
     sales_packages_create: '/sales-packages',
     sales_packages_update: '/sales-packages/:id',
     sales_packages_delete: '/sales-packages/:id',
+    sales_package_changes: '/sales-packages/:id/changes',
     sales_packages_import: '/sales-packages-import',
     sales_packages_export: '/sales-packages-export',
 
@@ -149,6 +150,7 @@ export const apiConfig = {
 
     building_prices: '/building-prices',
     building_price_delete: '/building-prices/:buildingId',
+    building_price_changes: '/building-prices/:buildingId/changes',
     building_prices_import: '/building-prices-import',
     building_prices_export: '/building-prices-export',
     building_prices_template: '/building-prices-template',

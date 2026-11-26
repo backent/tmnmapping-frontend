@@ -2,6 +2,8 @@
 import { useRoute, useRouter } from 'vue-router'
 import { useSalesPackageStore } from '@/stores/salespackage'
 import BuildingSelectField from '@/components/building/BuildingSelectField.vue'
+import ChangeHistoryList from '@/components/history/ChangeHistoryList.vue'
+import { getSalesPackageChanges } from '@/http/salespackage'
 import { SALES_PACKAGE_STATUS_OPTIONS } from '@/types/salespackage'
 import { getAllBuildingPrices } from '@/http/buildingprice'
 import { formatIdr } from '@/types/quotation'
@@ -14,6 +16,15 @@ const salesPackageStore = useSalesPackageStore()
 
 const isEdit = computed(() => !!route.params.id)
 const packageId = computed(() => (isEdit.value ? Number(route.params.id) : null))
+
+// An existing package has a History tab: who changed it, when, and how (2026-11-26).
+const activeTab = ref<'details' | 'history'>('details')
+
+const fetchHistoryPage = computed(() => {
+  const id = packageId.value ?? 0
+
+  return (params: { take: number; skip: number }) => getSalesPackageChanges(id, params)
+})
 
 interface SalesPackageForm {
   package_code: string
@@ -208,7 +219,23 @@ onUnmounted(() => {
     />
 
     <VCard v-else>
-      <VCardText>
+      <VTabs
+        v-if="isEdit"
+        v-model="activeTab"
+      >
+        <VTab value="details">
+          Details
+        </VTab>
+        <VTab value="history">
+          History
+        </VTab>
+      </VTabs>
+
+      <VCardText v-if="isEdit && activeTab === 'history'">
+        <ChangeHistoryList :fetch-page="fetchHistoryPage" />
+      </VCardText>
+
+      <VCardText v-else>
         <VAlert
           v-if="errorMessage"
           type="error"
