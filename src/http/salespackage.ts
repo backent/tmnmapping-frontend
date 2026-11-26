@@ -1,6 +1,7 @@
 import { deleteApi, getApi, postApi, postFormApi, putApi } from '@/utils/http'
 import { apiConfig } from '@/config/api'
 import type { ApiResponse, PaginationParams } from '@/types/api'
+import type { ChangeEntry } from '@/types/changeHistory'
 import type { CreateSalesPackageRequest, SalesPackage, UpdateSalesPackageRequest } from '@/types/salespackage'
 
 export function getSalesPackages(params?: PaginationParams): Promise<ApiResponse<SalesPackage[]>> {
@@ -16,6 +17,14 @@ export function getSalesPackageById(id: number): Promise<ApiResponse<SalesPackag
     {},
     { id },
   )
+}
+
+/** Who changed one package, when, and from what: one entry per save, newest first. */
+export function getSalesPackageChanges(
+  id: number,
+  params: { take: number; skip: number },
+): Promise<ApiResponse<ChangeEntry[]>> {
+  return getApi<ApiResponse<ChangeEntry[]>>(apiConfig.endpoints.sales_package_changes, params, { id })
 }
 
 export function createSalesPackage(data: CreateSalesPackageRequest): Promise<ApiResponse<SalesPackage>> {

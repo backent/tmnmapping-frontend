@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useAuthStore } from '@/stores/auth'
 import ImportExportToolbar from '@/components/advertiser/ImportExportToolbar.vue'
+import ChangeHistoryList from '@/components/history/ChangeHistoryList.vue'
 import {
   deleteBuildingPrice,
   downloadBuildingPriceTemplate,
   exportBuildingPrices,
+  getBuildingPriceChanges,
   getBuildingPrices,
   importBuildingPrices,
   upsertBuildingPrice,
@@ -64,6 +66,22 @@ const load = async () => {
 }
 
 onMounted(load)
+
+// Who changed a building's price, and when. Open to everyone who can see prices,
+// not only those who can change them.
+const historyDialog = ref(false)
+const historyFor = ref<BuildingPrice | null>(null)
+
+const openHistory = (price: BuildingPrice) => {
+  historyFor.value = price
+  historyDialog.value = true
+}
+
+const fetchHistoryPage = computed(() => {
+  const buildingId = historyFor.value?.building_id ?? 0
+
+  return (params: { take: number; skip: number }) => getBuildingPriceChanges(buildingId, params)
+})
 
 let searchDebounce: ReturnType<typeof setTimeout> | null = null
 watch(search, () => {
@@ -389,10 +407,7 @@ const handleExport = async () => {
               <th class="text-uppercase text-end">
                 Price / week
               </th>
-              <th
-                v-if="canManage"
-                class="text-uppercase text-center"
-              >
+              <th class="text-uppercase text-center">
                 Actions
               </th>
             </tr>
@@ -415,33 +430,41 @@ const handleExport = async () => {
               <td class="text-end font-weight-medium">
                 {{ formatIdr(price.price_idr_per_week) }}
               </td>
-              <td
-                v-if="canManage"
-                class="text-center"
-              >
+              <td class="text-center text-no-wrap">
                 <VBtn
                   icon
                   size="small"
-                  color="primary"
                   variant="text"
-                  @click="openEdit(price)"
+                  title="History"
+                  @click="openHistory(price)"
                 >
-                  <VIcon icon="ri-edit-line" />
+                  <VIcon icon="ri-history-line" />
                 </VBtn>
-                <VBtn
-                  icon
-                  size="small"
-                  color="error"
-                  variant="text"
-                  @click="removePrice(price)"
-                >
-                  <VIcon icon="ri-delete-bin-line" />
-                </VBtn>
+                <template v-if="canManage">
+                  <VBtn
+                    icon
+                    size="small"
+                    color="primary"
+                    variant="text"
+                    @click="openEdit(price)"
+                  >
+                    <VIcon icon="ri-edit-line" />
+                  </VBtn>
+                  <VBtn
+                    icon
+                    size="small"
+                    color="error"
+                    variant="text"
+                    @click="removePrice(price)"
+                  >
+                    <VIcon icon="ri-delete-bin-line" />
+                  </VBtn>
+                </template>
               </td>
             </tr>
             <tr v-if="prices.length === 0">
               <td
-                :colspan="canManage ? 5 : 4"
+                colspan="5"
                 class="text-center text-disabled py-8"
               >
                 {{ search ? 'No priced building matches that search.' : 'No prices yet. Download the template, fill it in and Import it, or add one by hand.' }}
@@ -462,6 +485,34 @@ const handleExport = async () => {
         </div>
       </VCardText>
     </VCard>
+
+    <!-- Who changed one building's price -->
+    <VDialog
+      v-model="historyDialog"
+      max-width="720"
+      scrollable
+    >
+      <VCard v-if="historyFor">
+        <VCardTitle class="d-flex align-center justify-space-between">
+          <div>
+            <div>Price history</div>
+            <div class="text-body-2 text-medium-emphasis">
+              {{ historyFor.building_name }}
+              <span v-if="historyFor.building_iris_code">· {{ historyFor.building_iris_code }}</span>
+            </div>
+          </div>
+          <VBtn
+            icon="ri-close-line"
+            variant="text"
+            size="small"
+            @click="historyDialog = false"
+          />
+        </VCardTitle>
+        <VCardText>
+          <ChangeHistoryList :fetch-page="fetchHistoryPage" />
+        </VCardText>
+      </VCard>
+    </VDialog>
 
     <!-- Add or edit one price -->
     <VDialog
