@@ -11,8 +11,13 @@ import type {
 
 export interface QuotationListParams extends PaginationParams {
   status?: string
-  /** Only quotations this user commercially owns. */
+
+  /**
+   * Only this user's own pipeline: what they own and what they entered for someone
+   * else. A quotation admin without it gets every quotation.
+   */
   mine?: boolean
+
   /** Only quotations waiting on this user's approval. */
   awaiting_me?: boolean
   search?: string
@@ -61,12 +66,16 @@ export function previewPricing(payload: {
 
   /** The owner a quotation admin is entering for, which picks the approval track. */
   sales_user_id?: number | null
-  placement?: SelectionPayload | null
-  bonus?: SelectionPayload | null
+  placement?: SelectionPayload[]
+  bonus?: SelectionPayload[]
 }): Promise<ApiResponse<PricingPreview>> {
   return postApi<ApiResponse<PricingPreview>>(apiConfig.endpoints.quotations_pricing_preview, payload)
 }
 
-export function getDashboardCounts(): Promise<ApiResponse<DashboardCounts>> {
-  return getApi<ApiResponse<DashboardCounts>>(apiConfig.endpoints.quotations_dashboard, {})
+/**
+ * The status tab counts. By default they cover the user's own pipeline; `all`
+ * counts every quotation, which the server grants only to a quotation admin.
+ */
+export function getDashboardCounts(params?: { all?: boolean }): Promise<ApiResponse<DashboardCounts>> {
+  return getApi<ApiResponse<DashboardCounts>>(apiConfig.endpoints.quotations_dashboard, params || {})
 }

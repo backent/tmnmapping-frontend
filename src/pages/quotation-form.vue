@@ -29,7 +29,6 @@ import {
   DISCOUNT_THRESHOLDS,
   approvalBandFor,
   formatIdr,
-  selectionPayloadFrom,
   trackForOwnerRole,
 } from '@/types/quotation'
 import { hasBrandContact, mergeBrandContact } from '@/utils/brandContact'
@@ -64,7 +63,16 @@ import {
   weeklyBaseTotal,
 } from '@/utils/quotationWizard'
 import { formatCalendarDate } from '@/utils/date'
-import type { ApprovalTrack, QuotationPayload, SelectionPayload } from '@/types/quotation'
+import {
+  MAX_LINES_PER_SIDE,
+  SIDE_LABELS,
+  emptyLineIndex,
+  lineName,
+  newLine,
+  sidePayload,
+  storedSide,
+} from '@/utils/quotationLines'
+import type { ApprovalTrack, QuotationPayload, SelectionKind, SelectionPayload } from '@/types/quotation'
 import { extractApiError } from '@/utils/apiError'
 
 const route = useRoute()
@@ -253,26 +261,14 @@ const MODE_OPTIONS = [
   { value: 'package' as const, label: 'Sales package' },
 ]
 
-// Placement is required; bonus is optional and starts off.
-const placement = ref<SelectionPayload>({
-  mode: 'building',
-  building_ids: [],
-  tvc_duration_seconds: 15,
-  weeks: 4,
-  spots: 90,
-  spots_base: 90,
-})
+// Each side is a list of lines (2026-11-27): one package, or a group of buildings,
+// each with its own campaign values. Placement is required; bonus is optional and
+// starts off. Each side starts with one empty line.
+const placement = ref<SelectionPayload[]>([newLine()])
 
 const wantsBonus = ref(false)
 
-const bonus = ref<SelectionPayload>({
-  mode: 'building',
-  building_ids: [],
-  tvc_duration_seconds: 15,
-  weeks: 4,
-  spots: 90,
-  spots_base: 90,
-})
+const bonus = ref<SelectionPayload[]>([newLine()])
 
 const priceableBuildings = ref<PriceableBuilding[]>([])
 const buildingSearch = ref('')
@@ -280,8 +276,39 @@ const typeFilter = ref<string[]>([])
 const cityFilter = ref<string[]>([])
 
 // Which side of the quotation the picker is editing. The Placement step edits
-// placement, the Bonus step edits bonus; they share one picker.
-const activeSelection = computed(() => (step.value === STEP.placement ? placement.value : bonus.value))
+// placement, the Bonus step edits bonus; they share one picker, which edits one line
+// of that side at a time.
+const activeKind = computed<SelectionKind>(() => (step.value === STEP.placement ? 'placement' : 'bonus'))
+
+const activeLines = computed(() => (activeKind.value === 'placement' ? placement.value : bonus.value))
+
+const activeLineIndex = ref<Record<SelectionKind, number>>({ placement: 0, bonus: 0 })
+
+const activeIndex = computed({
+  get: () => Math.min(activeLineIndex.value[activeKind.value], activeLines.value.length - 1),
+  set: (index: number) => { activeLineIndex.value[activeKind.value] = index },
+})
+
+const activeSelection = computed(() => activeLines.value[activeIndex.value])
+
+// A new line starts in the mode and with the campaign values of the line the seller
+// is on: the next package usually runs the same way.
+const addLine = () => {
+  const lines = activeLines.value
+  if (lines.length >= MAX_LINES_PER_SIDE)
+    return
+  lines.push(newLine(activeSelection.value))
+  activeIndex.value = lines.length - 1
+}
+
+const removeLine = (index: number) => {
+  const lines = activeLines.value
+  if (lines.length <= 1)
+    return
+  lines.splice(index, 1)
+  if (activeIndex.value >= index && activeIndex.value > 0)
+    activeIndex.value -= 1
+}
 
 // A Set, because membership is asked once per rendered row. `includes` on the id
 // array made selecting buildings quadratic.
@@ -495,29 +522,6 @@ const notify = (message: string, color: 'success' | 'error' = 'success') => {
   snackbar.value = true
 }
 
-/**
- * The selection as the API should receive it.
- *
- * Campaign numbers are coerced on the way out: an emptied field holds `''`, which a
- * Go `int` cannot decode, and that surfaced as a 500 instead of a validation message.
- * A zero here is refused cleanly by the server's `gt=0` rule, and `stepError` stops
- * the seller long before that.
- */
-const selectionPayload = (selection: SelectionPayload): SelectionPayload | null => {
-  const campaign = {
-    ...selection,
-    weeks: toCampaignNumber(selection.weeks),
-    tvc_duration_seconds: toCampaignNumber(selection.tvc_duration_seconds),
-    spots: toCampaignNumber(selection.spots),
-    spots_base: toCampaignNumber(selection.spots_base),
-  }
-
-  if (campaign.mode === 'package')
-    return campaign.sales_package_id ? { ...campaign, building_ids: undefined } : null
-
-  return campaign.building_ids?.length ? { ...campaign, sales_package_id: undefined } : null
-}
-
 /** What a line holds, in a few words: "42 buildings" or the package's name. */
 const selectionLabel = (selection: SelectionPayload) => {
   if (selection.mode === 'package')
@@ -563,8 +567,8 @@ const refreshPreview = () => {
         // The owner's role picks the approval track (2026-11-15); ignored by the
         // server unless a quotation admin is entering it for someone else.
         sales_user_id: assignmentOwnerId.value,
-        placement: selectionPayload(placement.value),
-        bonus: wantsBonus.value ? selectionPayload(bonus.value) : null,
+        placement: sidePayload(placement.value),
+        bonus: wantsBonus.value ? sidePayload(bonus.value) : [],
       })
       errorMessage.value = ''
     }
@@ -620,14 +624,14 @@ onMounted(async () => {
         payment_terms: q.payment_terms || DEFAULT_PAYMENT_TERMS,
       }
 
-      const p = q.selections.find(s => s.kind === 'placement')
-      if (p)
-        placement.value = selectionPayloadFrom(p)
+      const placementLines = storedSide(q.selections, 'placement')
+      if (placementLines.length)
+        placement.value = placementLines
 
-      const b = q.selections.find(s => s.kind === 'bonus')
-      if (b) {
+      const bonusLines = storedSide(q.selections, 'bonus')
+      if (bonusLines.length) {
         wantsBonus.value = true
-        bonus.value = selectionPayloadFrom(b)
+        bonus.value = bonusLines
       }
 
       refreshPreview()
@@ -636,6 +640,36 @@ onMounted(async () => {
 })
 
 onUnmounted(() => store.clearCurrent())
+
+/** What a side still lacks: the first line with nothing chosen, named when there are several. */
+const sideError = (kind: SelectionKind): string => {
+  const lines = kind === 'placement' ? placement.value : bonus.value
+  const empty = emptyLineIndex(lines)
+  if (empty < 0)
+    return ''
+  if (lines.length > 1)
+    return `${lineName(kind, empty, lines.length)}: choose at least one building or a package, or remove the line`
+
+  return kind === 'placement'
+    ? 'Choose at least one building, or a package'
+    : 'Choose a bonus selection, or turn Bonus off'
+}
+
+/** Every line whose campaign values the seller sets, in order: Placement, then Bonus if on. */
+const campaignRows = computed(() => [
+  ...placement.value.map((model, index) => ({
+    key: `placement-${index}`,
+    label: lineName('placement', index, placement.value.length),
+    model,
+  })),
+  ...(wantsBonus.value
+    ? bonus.value.map((model, index) => ({
+      key: `bonus-${index}`,
+      label: lineName('bonus', index, bonus.value.length),
+      model,
+    }))
+    : []),
+])
 
 // Each step names what must be true before moving on, so the message can say which.
 const errorForStep = (index: number): string => {
@@ -648,15 +682,11 @@ const errorForStep = (index: number): string => {
 
       return ''
     case STEP.placement:
-      return selectionPayload(placement.value) ? '' : 'Choose at least one building, or a package'
+      return sideError('placement')
     case STEP.bonus:
-      if (wantsBonus.value && !selectionPayload(bonus.value))
-        return 'Choose a bonus selection, or turn Bonus off'
-
-      return ''
+      return wantsBonus.value ? sideError('bonus') : ''
     case STEP.campaign:
-      return campaignError(placement.value, 'Placement')
-        || (wantsBonus.value ? campaignError(bonus.value, 'Bonus') : '')
+      return campaignRows.value.map(row => campaignError(row.model, row.label)).find(Boolean) ?? ''
     case STEP.terms:
       return discountError.value || vatError.value || validUntilError.value || paymentTermsError.value
     default:
@@ -674,6 +704,13 @@ const firstInvalidStep = computed(() =>
 const next = () => {
   if (stepError.value) {
     showErrors.value = true
+
+    // Open the line that is missing something, so the seller lands on it.
+    if (step.value === STEP.placement || step.value === STEP.bonus) {
+      const empty = emptyLineIndex(activeLines.value)
+      if (empty >= 0)
+        activeIndex.value = empty
+    }
 
     return
   }
@@ -721,8 +758,8 @@ const save = async (thenSubmit: boolean) => {
       discount: discountNumber(),
       customer_id: customerId,
       brand_id: brandId,
-      placement: selectionPayload(placement.value),
-      bonus: wantsBonus.value ? selectionPayload(bonus.value) : null,
+      placement: sidePayload(placement.value),
+      bonus: wantsBonus.value ? sidePayload(bonus.value) : [],
       ...(canChooseOwner.value && salesOwnerId.value ? { sales_owner_user_id: salesOwnerId.value } : {}),
     }
 
@@ -1009,6 +1046,54 @@ const campaignLine = (selection: SelectionPayload) =>
 
               <template v-if="step === STEP.placement || wantsBonus">
                 <!--
+                  The side's lines (2026-11-27): each is one package, or a group of
+                  buildings, priced on its own campaign values. The picker below edits
+                  the line that is picked here.
+                -->
+                <div class="text-subtitle-2 mb-2">
+                  {{ SIDE_LABELS[activeKind] }} lines
+                </div>
+                <div
+                  class="line-tabs mb-1"
+                  role="tablist"
+                  :aria-label="`${SIDE_LABELS[activeKind]} lines`"
+                >
+                  <VChip
+                    v-for="(line, index) in activeLines"
+                    :key="index"
+                    role="tab"
+                    :aria-selected="index === activeIndex"
+                    :color="index === activeIndex ? 'primary' : undefined"
+                    :variant="index === activeIndex ? 'flat' : 'outlined'"
+                    @click="activeIndex = index"
+                  >
+                    <span class="text-truncate line-tabs__label">{{ index + 1 }} · {{ selectionLabel(line) }}</span>
+                    <VIcon
+                      v-if="activeLines.length > 1"
+                      icon="ri-close-line"
+                      size="16"
+                      class="ms-1"
+                      role="button"
+                      :aria-label="`Remove line ${index + 1}`"
+                      @click.stop="removeLine(index)"
+                    />
+                  </VChip>
+                  <VBtn
+                    size="small"
+                    variant="text"
+                    prepend-icon="ri-add-line"
+                    :disabled="activeLines.length >= MAX_LINES_PER_SIDE"
+                    @click="addLine"
+                  >
+                    Add line
+                  </VBtn>
+                </div>
+                <div class="text-caption text-disabled mb-4">
+                  One package, or a group of buildings, per line. Each line gets its own
+                  TVC duration, spots and weeks on the Campaign step.
+                </div>
+
+                <!--
                   VBtnGroup, not VBtnToggle: the template's _button.scss forces
                   every .v-btn-toggle .v-btn to a 44px square with !important,
                   assuming toggles hold icons. Text labels overlap inside it.
@@ -1034,7 +1119,7 @@ const campaignLine = (selection: SelectionPayload) =>
                     v-model="activeSelection.sales_package_id"
                     :items="packageOptions"
                     label="Sales package"
-                    :hint="packageOptions.length ? 'A package is priced as one resource.' : 'No package has a price yet. Set one on the sales package.'"
+                    :hint="packageOptions.length ? 'A package is priced as one resource. Add a line for each further package.' : 'No package has a price yet. Set one on the sales package.'"
                     persistent-hint
                   />
                 </template>
@@ -1280,11 +1365,8 @@ const campaignLine = (selection: SelectionPayload) =>
             <!-- 4. Campaign, for each line side by side -->
             <div v-else-if="step === STEP.campaign">
               <div
-                v-for="row in [
-                  { label: 'Placement', model: placement, show: true },
-                  { label: 'Bonus', model: bonus, show: wantsBonus },
-                ].filter(r => r.show)"
-                :key="row.label"
+                v-for="row in campaignRows"
+                :key="row.key"
                 class="mb-6"
               >
                 <div class="text-subtitle-2 mb-4">
@@ -1606,8 +1688,12 @@ const campaignLine = (selection: SelectionPayload) =>
                       Edit
                     </VBtn>
                   </div>
-                  <div class="text-body-2 font-weight-medium">
-                    {{ selectionLabel(placement) }}
+                  <div
+                    v-for="(line, index) in placement"
+                    :key="index"
+                    class="text-body-2 font-weight-medium"
+                  >
+                    {{ selectionLabel(line) }}
                   </div>
                 </div>
 
@@ -1622,12 +1708,15 @@ const campaignLine = (selection: SelectionPayload) =>
                       Edit
                     </VBtn>
                   </div>
-                  <div
-                    v-if="wantsBonus"
-                    class="text-body-2 font-weight-medium"
-                  >
-                    {{ selectionLabel(bonus) }} · free
-                  </div>
+                  <template v-if="wantsBonus">
+                    <div
+                      v-for="(line, index) in bonus"
+                      :key="index"
+                      class="text-body-2 font-weight-medium"
+                    >
+                      {{ selectionLabel(line) }} · free
+                    </div>
+                  </template>
                   <div
                     v-else
                     class="text-body-2 text-disabled"
@@ -1647,14 +1736,12 @@ const campaignLine = (selection: SelectionPayload) =>
                       Edit
                     </VBtn>
                   </div>
-                  <div class="text-body-2">
-                    Placement: {{ campaignLine(placement) }}
-                  </div>
                   <div
-                    v-if="wantsBonus"
+                    v-for="row in campaignRows"
+                    :key="row.key"
                     class="text-body-2"
                   >
-                    Bonus: {{ campaignLine(bonus) }}
+                    {{ row.label }}: {{ campaignLine(row.model) }}
                   </div>
                 </div>
 
@@ -1935,6 +2022,17 @@ const campaignLine = (selection: SelectionPayload) =>
   display: flex;
   margin-block-start: 6px;
   gap: 4px;
+}
+
+.line-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.line-tabs__label {
+  max-inline-size: 220px;
 }
 
 .review-grid {

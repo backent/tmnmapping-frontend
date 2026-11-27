@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { signerTitle } from '@/utils/approvalSignature'
+import { clientSigner, signerTitle } from '@/utils/approvalSignature'
 import type { ApprovalEvent } from '@/types/quotation'
 
 // Approval signatures on the printed quotation (2026-11-12).
@@ -27,5 +27,20 @@ describe('signerTitle', () => {
     expect(signerTitle({ approval_signature: null, approvals: [event('submitted', 'sales')] })).toBe('')
     expect(signerTitle({ approval_signature: { name: 'A', job_title: '', has_signature: false }, approvals: [] })).toBe('')
     expect(signerTitle(null)).toBe('')
+  })
+})
+
+// The client's half of the signatures (2026-11-27): printed from the quotation's own
+// contact, blank where it has none, so it can be written in by hand.
+describe('clientSigner', () => {
+  it('prints the quotation\'s Attention To and Job Title', () => {
+    expect(clientSigner({ attention_to: ' Budi Santoso ', job_title: 'Marketing Manager' }))
+      .toEqual({ name: 'Budi Santoso', title: 'Marketing Manager' })
+  })
+
+  it('leaves a missing field blank', () => {
+    expect(clientSigner({ attention_to: 'Budi Santoso', job_title: '' })).toEqual({ name: 'Budi Santoso', title: '' })
+    expect(clientSigner({ attention_to: null, job_title: '   ' })).toEqual({ name: '', title: '' })
+    expect(clientSigner(null)).toEqual({ name: '', title: '' })
   })
 })
