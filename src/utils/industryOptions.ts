@@ -1,5 +1,6 @@
 /**
- * The industry picker on the customer form (2026-11-27).
+ * The industry picker on the customer and brand forms (2026-11-27; brands use the same
+ * list since migration 040, in place of their free-text category).
  *
  * Active industries are offered. An inactive one is offered only to the customer that
  * already has it, labelled as inactive, so editing that customer does not silently
@@ -32,4 +33,19 @@ export function isDuplicateIndustryName(industries: Industry[], name: string, ed
   const wanted = normalizeIndustryName(name).toLowerCase()
 
   return !!wanted && industries.some(i => i.id !== editingId && i.name.toLowerCase() === wanted)
+}
+
+/**
+ * Who holds an industry: "3 customers", "1 brand", "2 customers and 1 brand". Empty
+ * when nobody does, which is when it can be deleted.
+ */
+export function industryUsage(industry: Pick<Industry, 'customer_count' | 'brand_count'>): string {
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+  const parts: string[] = []
+  if (industry.customer_count > 0)
+    parts.push(count(industry.customer_count, 'customer', 'customers'))
+  if (industry.brand_count > 0)
+    parts.push(count(industry.brand_count, 'brand', 'brands'))
+
+  return parts.join(' and ')
 }

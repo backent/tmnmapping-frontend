@@ -42,6 +42,9 @@ export interface Industry {
 
   /** How many customers use it. One in use cannot be deleted, only set inactive. */
   customer_count: number
+
+  /** How many brands use it (2026-11-27: brands pick from the same list), same rule. */
+  brand_count: number
   created_at: string
   updated_at: string
 }
@@ -58,8 +61,16 @@ export interface Brand {
   customer_code: string
   customer_name: string
   name: string
-  category: string
   status: MasterDataStatus
+
+  /**
+   * Chosen from the industry list, the one customers use (2026-11-27; replaced the
+   * free-text category); 0 is none.
+   */
+  industry_id: number
+
+  /** That industry's name, read with it. Empty when there is none. */
+  industry: string
 
   /**
    * The person a quotation for this brand is addressed to.
@@ -86,8 +97,10 @@ export interface BrandPayload {
   code: string
   customer_id: number
   name: string
-  category: string
   status: MasterDataStatus
+
+  /** An industry from the list, or 0 for none. */
+  industry_id: number
 
   /** Required: a brand must name the person its quotations are addressed to. */
   attention_to: string

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { useAdvertiserBrandStore, useCustomerStore } from '@/stores/advertiser'
+import { useIndustryStore } from '@/stores/industry'
+import { useAuthStore } from '@/stores/auth'
+import { industryOptions } from '@/utils/industryOptions'
 import { STATUS_OPTIONS } from '@/types/advertiser'
 import type { BrandPayload } from '@/types/advertiser'
 import { extractApiError } from '@/utils/apiError'
@@ -15,6 +18,8 @@ const route = useRoute()
 const router = useRouter()
 const store = useAdvertiserBrandStore()
 const customerStore = useCustomerStore()
+const industryStore = useIndustryStore()
+const authStore = useAuthStore()
 
 const isEdit = computed(() => !!route.params.id)
 const itemId = computed(() => (isEdit.value ? Number(route.params.id) : null))
@@ -27,7 +32,7 @@ const form = ref<BrandDraft>({
   code: '',
   customer_id: null,
   name: '',
-  category: '',
+  industry_id: 0,
   status: 'active',
   attention_to: '',
   job_title: '',
@@ -48,6 +53,24 @@ const termsError = computed(() => (form.value.payment_terms.length > PAYMENT_TER
   ? `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
   : ''))
 
+/**
+ * The brand's industry, from the list customers use (2026-11-27; it was a free-text
+ * category). The picker holds null for none; the API takes 0.
+ */
+const industryId = computed<number | null>({
+  get: () => form.value.industry_id || null,
+  set: (value: number | null) => { form.value.industry_id = value ?? 0 },
+})
+
+// The brand's industry as loaded, which stays offered even if it has since been set
+// inactive.
+const loadedIndustryId = ref<number | null>(null)
+
+const industryItems = computed(() => industryOptions(industryStore.all, loadedIndustryId.value))
+
+const industriesLoading = ref(false)
+const canManageIndustries = computed(() => authStore.can('industries.manage'))
+
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
@@ -63,6 +86,38 @@ const loadCustomers = async () => {
   await customerStore.fetchList({ take: 1000, skip: 0, orderBy: 'name', orderDirection: 'ASC' })
 }
 
+const loadIndustries = async () => {
+  industriesLoading.value = true
+  try {
+    await industryStore.fetchAll()
+  }
+  catch (error: any) {
+    errorMessage.value = extractApiError(error, 'Failed to load the industry list')
+  }
+  finally {
+    industriesLoading.value = false
+  }
+}
+
+/**
+ * A new brand starts with its customer's industry, which it usually shares. Changing
+ * the customer moves it along, unless the user picked one themselves.
+ */
+let prefilledIndustryId = 0
+
+watch(() => form.value.customer_id, customerId => {
+  if (isEdit.value || !customerId)
+    return
+  if (form.value.industry_id && form.value.industry_id !== prefilledIndustryId)
+    return
+
+  const customer = customerStore.items.find(c => c.id === customerId)
+  const offered = industryItems.value.some(option => option.value === customer?.industry_id)
+
+  prefilledIndustryId = offered && customer ? customer.industry_id : 0
+  form.value.industry_id = prefilledIndustryId
+})
+
 const fetchItem = async () => {
   if (!itemId.value)
     return
@@ -76,7 +131,7 @@ const fetchItem = async () => {
         code: item.code,
         customer_id: item.customer_id,
         name: item.name,
-        category: item.category,
+        industry_id: item.industry_id || 0,
         status: item.status,
         attention_to: item.attention_to,
         job_title: item.job_title,
@@ -84,6 +139,7 @@ const fetchItem = async () => {
         contact_email: item.contact_email,
         payment_terms: item.payment_terms || '',
       }
+      loadedIndustryId.value = item.industry_id || null
     }
   }
   catch (error: any) {
@@ -95,6 +151,7 @@ const fetchItem = async () => {
 }
 
 onMounted(async () => {
+  loadIndustries()
   await loadCustomers()
   if (isEdit.value)
     await fetchItem()
@@ -282,11 +339,29 @@ onUnmounted(() => store.clearCurrentItem())
               cols="12"
               md="6"
             >
-              <VTextField
-                v-model="form.category"
-                label="Category"
+              <VAutocomplete
+                v-model="industryId"
+                :items="industryItems"
+                label="Industry"
+                placeholder="Choose from the list"
+                clearable
+                :loading="industriesLoading"
                 :disabled="isSaving"
+                no-data-text="No industry matches"
+                hide-details
               />
+              <div class="text-caption text-medium-emphasis mt-1 ms-4">
+                The same list as customers.
+                <template v-if="canManageIndustries">
+                  Not on it?
+                  <RouterLink :to="{ name: 'industries' }">
+                    Add it under Industries
+                  </RouterLink>
+                </template>
+                <template v-else>
+                  Not on it? Ask an admin or sales admin to add it.
+                </template>
+              </div>
             </VCol>
             <VCol
               cols="12"

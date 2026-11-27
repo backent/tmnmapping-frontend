@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { industryOptions, isDuplicateIndustryName, normalizeIndustryName } from '@/utils/industryOptions'
+import { industryOptions, industryUsage, isDuplicateIndustryName, normalizeIndustryName } from '@/utils/industryOptions'
 import type { Industry } from '@/types/advertiser'
 
 // The industry list (2026-11-27).
 
 const industry = (id: number, name: string, status: Industry['status'] = 'active'): Industry => ({
-  id, name, status, customer_count: 0, created_at: '', updated_at: '',
+  id, name, status, customer_count: 0, brand_count: 0, created_at: '', updated_at: '',
 })
 
 const list = [
@@ -51,5 +51,19 @@ describe('isDuplicateIndustryName', () => {
   it('lets an industry keep or re-case its own name', () => {
     expect(isDuplicateIndustryName(list, 'retail', 1)).toBe(false)
     expect(isDuplicateIndustryName(list, 'retail', 2)).toBe(true)
+  })
+})
+
+// Brands pick from the same list (2026-11-27, migration 040), so their count blocks a
+// delete too and is named alongside the customers.
+describe('industryUsage', () => {
+  it('is empty when nobody uses the industry, which is when it can be deleted', () => {
+    expect(industryUsage({ customer_count: 0, brand_count: 0 })).toBe('')
+  })
+
+  it('names customers and brands, singular or plural', () => {
+    expect(industryUsage({ customer_count: 1, brand_count: 0 })).toBe('1 customer')
+    expect(industryUsage({ customer_count: 0, brand_count: 3 })).toBe('3 brands')
+    expect(industryUsage({ customer_count: 2, brand_count: 1 })).toBe('2 customers and 1 brand')
   })
 })
