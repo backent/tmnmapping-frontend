@@ -18,7 +18,7 @@ import {
 } from '@/utils/buildingPicker'
 import type { PriceableBuilding } from '@/utils/buildingPicker'
 import { useAdvertiserBrandStore } from '@/stores/advertiser'
-import { getSalesAssignments } from '@/http/advertiser'
+import { getCustomerById, getSalesAssignments } from '@/http/advertiser'
 import type { SalesAssignment } from '@/types/advertiser'
 import { brandOptionsFrom, customerOptionsFrom } from '@/utils/assignmentOptions'
 import type { CurrentPair } from '@/utils/assignmentOptions'
@@ -37,9 +37,10 @@ import { DEFAULT_VAT_PERCENT, vatPercentToRate, vatRateToPercent } from '@/utils
 import {
   DEFAULT_PAYMENT_TERMS,
   PAYMENT_TERMS_MAX_LENGTH,
-  isCustomPaymentTerms,
+  customerPaymentTerms,
   normalizePaymentTerms,
   paymentTermLines,
+  sameTerms,
 } from '@/utils/paymentTerms'
 import { launchDeadlineNote } from '@/config/quotationDocument'
 import {
@@ -140,11 +141,79 @@ const form = ref({
   payment_terms: DEFAULT_PAYMENT_TERMS,
 })
 
-const paymentTermsCustom = computed(() => isCustomPaymentTerms(form.value.payment_terms))
+/**
+ * Terms of payment start from the customer's (2026-11-27): their own, or the standard
+ * wording when they have none. The seller may change them for this one quotation.
+ *
+ * customerTerms is what the chosen customer has; prefilledTerms is what was last put in
+ * the field automatically. Choosing another customer replaces the field only while it
+ * still holds what was prefilled, so terms the seller typed are never overwritten.
+ */
+const customerTerms = ref(DEFAULT_PAYMENT_TERMS)
+const prefilledTerms = ref(DEFAULT_PAYMENT_TERMS)
+const customerTermsName = ref('')
+const customerHasOwnTerms = ref(false)
+
+// Loading a saved quotation sets its customer; its stored terms must stay as they are.
+let keepTermsOnNextCustomer = false
+let termsRequest = 0
+
+const loadCustomerTerms = async (customerId: number | null) => {
+  const request = ++termsRequest
+  const keep = keepTermsOnNextCustomer
+
+  keepTermsOnNextCustomer = false
+
+  let own = ''
+  let name = ''
+  if (customerId) {
+    try {
+      const response = await getCustomerById(customerId)
+
+      own = response.data?.payment_terms ?? ''
+      name = response.data?.name ?? ''
+    }
+    catch {
+      // Unreadable: keep the standard wording as the reference.
+    }
+  }
+  if (request !== termsRequest)
+    return
+
+  const terms = customerPaymentTerms(own)
+
+  customerTerms.value = terms
+  customerTermsName.value = name
+  customerHasOwnTerms.value = !!normalizePaymentTerms(own)
+
+  if (keep) {
+    prefilledTerms.value = form.value.payment_terms
+
+    return
+  }
+  if (sameTerms(form.value.payment_terms, prefilledTerms.value)) {
+    form.value.payment_terms = terms
+    prefilledTerms.value = terms
+  }
+}
+
+watch(() => form.value.customer_id, id => loadCustomerTerms(id))
+
+// Differs from the customer's terms: changed for this quotation only.
+const paymentTermsCustom = computed(() => !sameTerms(form.value.payment_terms, customerTerms.value))
+
+const paymentTermsSource = computed(() => {
+  if (!form.value.customer_id)
+    return 'Choose a customer first: a new quotation starts from that customer\'s terms.'
+  if (customerHasOwnTerms.value)
+    return `Starts from the terms set on ${customerTermsName.value || 'this customer'}. Changes here apply to this quotation only.`
+
+  return `${customerTermsName.value || 'This customer'} has no terms of its own, so this is the standard wording. Changes here apply to this quotation only.`
+})
 
 const paymentTermsError = computed(() => {
   if (!normalizePaymentTerms(form.value.payment_terms))
-    return 'Enter at least one payment term, or reset to the default'
+    return 'Enter at least one payment term, or reset to the customer\'s terms'
   if (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH)
     return `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
 
@@ -152,7 +221,7 @@ const paymentTermsError = computed(() => {
 })
 
 const resetPaymentTerms = () => {
-  form.value.payment_terms = DEFAULT_PAYMENT_TERMS
+  form.value.payment_terms = customerTerms.value
 }
 
 /**
@@ -608,6 +677,7 @@ onMounted(async () => {
 
     const q = store.currentItem
     if (q) {
+      keepTermsOnNextCustomer = true
       form.value = {
         customer_id: q.customer_id,
         brand_id: q.brand_id,
@@ -1614,7 +1684,7 @@ const campaignLine = (selection: SelectionPayload) =>
                     auto-grow
                     :counter="PAYMENT_TERMS_MAX_LENGTH"
                     :error-messages="paymentTermsError"
-                    hint="One term per line, printed on the document. Change the down payment when this customer's differs."
+                    :hint="`One term per line, printed on the document. ${paymentTermsSource}`"
                     persistent-hint
                   >
                     <template #append-inner>
@@ -1624,7 +1694,7 @@ const campaignLine = (selection: SelectionPayload) =>
                         color="warning"
                         variant="tonal"
                       >
-                        Custom
+                        Changed for this quotation
                       </VChip>
                     </template>
                   </VTextarea>
@@ -1639,7 +1709,7 @@ const campaignLine = (selection: SelectionPayload) =>
                       prepend-icon="ri-arrow-go-back-line"
                       @click="resetPaymentTerms"
                     >
-                      Reset to default
+                      Reset to the customer's terms
                     </VBtn>
                   </div>
                 </VCol>
@@ -1771,7 +1841,7 @@ const campaignLine = (selection: SelectionPayload) =>
                       variant="tonal"
                       class="ms-1"
                     >
-                      Custom
+                      Changed for this quotation
                     </VChip>
                     <div
                       v-for="(line, index) in paymentTermLines(form.payment_terms)"

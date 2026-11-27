@@ -42,3 +42,36 @@ export function isCustomPaymentTerms(text: string | null | undefined): boolean {
 
   return normalized !== '' && normalized !== DEFAULT_PAYMENT_TERMS
 }
+
+// ---------------------------------------------------------------------------
+// Terms of payment per customer (2026-11-27)
+//
+// A customer may carry its own terms; a new quotation starts from them and the seller
+// may still change them for that one quotation. Whoever may edit a customer may edit
+// its terms (customers.manage).
+// ---------------------------------------------------------------------------
+
+/** The terms a quotation for this customer starts from: theirs, or the template's. */
+export function customerPaymentTerms(customerTerms: string | null | undefined): string {
+  return normalizePaymentTerms(customerTerms) || DEFAULT_PAYMENT_TERMS
+}
+
+/**
+ * What the customer form stores. The template wording is stored as empty, so a
+ * customer reads as "standard" until it has terms of its own.
+ */
+export function customerTermsToStore(text: string | null | undefined): string {
+  const normalized = normalizePaymentTerms(text)
+
+  return normalized === DEFAULT_PAYMENT_TERMS ? '' : normalized
+}
+
+/** True when the customer has terms of its own: the list marks it. */
+export function hasOwnPaymentTerms(customerTerms: string | null | undefined): boolean {
+  return customerTermsToStore(customerTerms) !== ''
+}
+
+/** True when two texts print the same terms. */
+export function sameTerms(a: string | null | undefined, b: string | null | undefined): boolean {
+  return normalizePaymentTerms(a) === normalizePaymentTerms(b)
+}
