@@ -16,8 +16,8 @@ import { PAYMENT_TERMS } from '@/config/quotationDocument'
 /** The template wording, one term per line: what a new quotation starts with. */
 export const DEFAULT_PAYMENT_TERMS = PAYMENT_TERMS.join('\n')
 
-/** The backend refuses more than this. */
-export const PAYMENT_TERMS_MAX_LENGTH = 2000
+/** The backend refuses more than this: 500 characters since 2026-11-27 (was 2000), about three times the template wording, so the terms fit on the printed document. */
+export const PAYMENT_TERMS_MAX_LENGTH = 500
 
 /** Trims each line and drops blank ones; Windows line endings become "\n". */
 export function normalizePaymentTerms(text: string | null | undefined): string {

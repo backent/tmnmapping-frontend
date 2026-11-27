@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PAYMENT_TERMS,
+  PAYMENT_TERMS_MAX_LENGTH,
   customerPaymentTerms,
   customerTermsToStore,
   hasOwnPaymentTerms,
@@ -16,6 +17,11 @@ describe('payment terms', () => {
       '50% Down Payment before campaign start (The invoice need to be pay within 30 days after received the invoice)',
       '50% Final Payment after campaign end',
     ])
+  })
+
+  it('caps the terms at 500 characters, which the template wording fits well inside', () => {
+    expect(PAYMENT_TERMS_MAX_LENGTH).toBe(500)
+    expect(DEFAULT_PAYMENT_TERMS.length).toBeLessThan(PAYMENT_TERMS_MAX_LENGTH)
   })
 
   it('normalises like the backend: trimmed lines, no blanks, \\n endings', () => {
