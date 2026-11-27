@@ -118,6 +118,14 @@ const canApprove = computed(() => authStore.can('quotations.approve'))
     }"
   />
   <VerticalNavLink
+    v-if="canViewCustomers"
+    :item="{
+      title: 'Industries',
+      icon: 'ri-building-4-line',
+      to: '/industries',
+    }"
+  />
+  <VerticalNavLink
     v-if="canViewBrands"
     :item="{
       title: 'Brands',

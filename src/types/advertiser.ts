@@ -11,6 +11,11 @@ export interface Customer {
   id: number
   code: string
   name: string
+
+  /** Chosen from the industry list (2026-11-27); 0 is none. */
+  industry_id: number
+
+  /** That industry's name, read with it. Empty when there is none. */
   industry: string
   status: MasterDataStatus
   created_at: string
@@ -20,7 +25,29 @@ export interface Customer {
 export interface CustomerPayload {
   code: string
   name: string
-  industry: string
+
+  /** An industry from the list, or 0 for none. */
+  industry_id: number
+  status: MasterDataStatus
+}
+
+/**
+ * An industry a customer is chosen against (2026-11-27). Admin and sales admin
+ * maintain the list, so one industry is spelled one way; it replaced free text.
+ */
+export interface Industry {
+  id: number
+  name: string
+  status: MasterDataStatus
+
+  /** How many customers use it. One in use cannot be deleted, only set inactive. */
+  customer_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface IndustryPayload {
+  name: string
   status: MasterDataStatus
 }
 
