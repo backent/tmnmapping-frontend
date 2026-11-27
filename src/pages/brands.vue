@@ -6,6 +6,7 @@ import ImportExportToolbar from '@/components/advertiser/ImportExportToolbar.vue
 import type { Brand } from '@/types/advertiser'
 import type { PaginationParams } from '@/types/api'
 import { extractApiError } from '@/utils/apiError'
+import { hasOwnPaymentTerms } from '@/utils/paymentTerms'
 import { useTableSort } from '@/composables/useTableSort'
 import SortableTh from '@/components/common/SortableTh.vue'
 
@@ -253,7 +254,18 @@ const handleImport = async (file: File) => {
                   <td>
                     <span class="font-weight-medium">{{ item.code }}</span>
                   </td>
-                  <td>{{ item.name }}</td>
+                  <td>
+                    {{ item.name }}
+                    <VChip
+                      v-if="hasOwnPaymentTerms(item.payment_terms)"
+                      size="x-small"
+                      color="info"
+                      variant="tonal"
+                      class="ms-1"
+                    >
+                      Own payment terms
+                    </VChip>
+                  </td>
                   <td>
                     <div class="text-body-2">
                       {{ item.customer_name }}

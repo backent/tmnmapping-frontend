@@ -179,6 +179,12 @@ export interface Quotation {
   status: QuotationStatus
   is_editable: boolean
   required_approver_name: string
+
+  /**
+   * The waiting approver's job title (2026-11-27), printed under their name on the
+   * document before they approve. Absent from older backends.
+   */
+  required_approver_job_title?: string
   version: number
   pricing: Pricing
   selections: Selection[]

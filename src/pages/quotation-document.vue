@@ -10,7 +10,7 @@ import {
 import { formatVatPercent } from '@/utils/vat'
 import { paymentTermLines } from '@/utils/paymentTerms'
 import { approvalSignatureUrl } from '@/http/signature'
-import { clientSigner, signerTitle } from '@/utils/approvalSignature'
+import { approverSigner, clientSigner } from '@/utils/approvalSignature'
 import { firstColumnHead, firstColumnLines } from '@/utils/quotationDocumentLines'
 import { lineKey, linesOf, longestWeeks } from '@/utils/quotationLines'
 import tmnLetterheadLogo from '@images/quotation/tmn-letterhead-logo.webp'
@@ -22,9 +22,10 @@ const store = useQuotationStore()
 
 const quotation = computed(() => store.currentItem)
 
-// Printed under "Approved by:" (2026-11-12).
+// Printed under "Approved by:" (2026-11-12). The name and title show while the
+// quotation waits for its approver too (2026-11-27); the signature once they approve.
 const signature = computed(() => quotation.value?.approval_signature ?? null)
-const approverTitle = computed(() => signerTitle(quotation.value))
+const approver = computed(() => approverSigner(quotation.value))
 
 // Printed under "Accepted by:", for the client to sign by hand (2026-11-27).
 const client = computed(() => clientSigner(quotation.value))
@@ -481,8 +482,9 @@ const print = () => window.print()
           <!--
             Two signatures side by side (2026-11-27). Left: the approver as they were
             when they approved (2026-11-12), signature above the line, name and job
-            title below; empty until approved, and on quotations approved before
-            signatures existed. Right: a blank line for the client to sign the printed
+            title below. While it waits (2026-11-27), the name and title of the person
+            it waits on, with no signature yet; blank on a draft or returned quotation,
+            and on quotations approved before signatures existed. Right: a blank line for the client to sign the printed
             copy by hand, with the quotation's Attention To and Job Title below it.
           -->
           <div class="qd-signs">
@@ -499,12 +501,15 @@ const print = () => window.print()
                 >
               </div>
               <div class="qd-sign__line" />
-              <template v-if="signature">
-                <div class="qd-strong">
-                  {{ signature.name }}
-                </div>
-                <div>{{ approverTitle }}</div>
-              </template>
+              <div
+                v-if="approver.name"
+                class="qd-strong"
+              >
+                {{ approver.name }}
+              </div>
+              <div v-if="approver.title">
+                {{ approver.title }}
+              </div>
             </div>
 
             <div class="qd-sign">

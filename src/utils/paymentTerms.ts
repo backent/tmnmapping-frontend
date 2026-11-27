@@ -44,31 +44,31 @@ export function isCustomPaymentTerms(text: string | null | undefined): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Terms of payment per customer (2026-11-27)
+// Terms of payment per brand (2026-11-27; on the customer at first)
 //
-// A customer may carry its own terms; a new quotation starts from them and the seller
-// may still change them for that one quotation. Whoever may edit a customer may edit
-// its terms (customers.manage).
+// A brand may carry its own terms; a new quotation starts from them and the seller
+// may still change them for that one quotation. Whoever may edit a brand may edit
+// its terms (brands.manage).
 // ---------------------------------------------------------------------------
 
-/** The terms a quotation for this customer starts from: theirs, or the template's. */
-export function customerPaymentTerms(customerTerms: string | null | undefined): string {
-  return normalizePaymentTerms(customerTerms) || DEFAULT_PAYMENT_TERMS
+/** The terms a quotation for this brand starts from: its own, or the template's. */
+export function brandPaymentTerms(brandTerms: string | null | undefined): string {
+  return normalizePaymentTerms(brandTerms) || DEFAULT_PAYMENT_TERMS
 }
 
 /**
- * What the customer form stores. The template wording is stored as empty, so a
- * customer reads as "standard" until it has terms of its own.
+ * What the brand form stores. The template wording is stored as empty, so a brand
+ * reads as "standard" until it has terms of its own.
  */
-export function customerTermsToStore(text: string | null | undefined): string {
+export function brandTermsToStore(text: string | null | undefined): string {
   const normalized = normalizePaymentTerms(text)
 
   return normalized === DEFAULT_PAYMENT_TERMS ? '' : normalized
 }
 
-/** True when the customer has terms of its own: the list marks it. */
-export function hasOwnPaymentTerms(customerTerms: string | null | undefined): boolean {
-  return customerTermsToStore(customerTerms) !== ''
+/** True when the brand has terms of its own: the list marks it. */
+export function hasOwnPaymentTerms(brandTerms: string | null | undefined): boolean {
+  return brandTermsToStore(brandTerms) !== ''
 }
 
 /** True when two texts print the same terms. */

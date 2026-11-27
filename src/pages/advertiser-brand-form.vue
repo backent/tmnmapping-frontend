@@ -4,6 +4,12 @@ import { useAdvertiserBrandStore, useCustomerStore } from '@/stores/advertiser'
 import { STATUS_OPTIONS } from '@/types/advertiser'
 import type { BrandPayload } from '@/types/advertiser'
 import { extractApiError } from '@/utils/apiError'
+import {
+  DEFAULT_PAYMENT_TERMS,
+  PAYMENT_TERMS_MAX_LENGTH,
+  brandTermsToStore,
+  hasOwnPaymentTerms,
+} from '@/utils/paymentTerms'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,7 +33,20 @@ const form = ref<BrandDraft>({
   job_title: '',
   contact_phone: '',
   contact_email: '',
+  payment_terms: '',
 })
+
+/**
+ * This brand's Terms Of Payment (2026-11-27; on the customer at first). A new
+ * quotation for the brand starts from them, and the seller can still change them on
+ * that one quotation. Left empty, the brand uses the standard wording, shown as the
+ * placeholder.
+ */
+const termsOwn = computed(() => hasOwnPaymentTerms(form.value.payment_terms))
+
+const termsError = computed(() => (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH
+  ? `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
+  : ''))
 
 const isLoading = ref(false)
 const isSaving = ref(false)
@@ -63,6 +82,7 @@ const fetchItem = async () => {
         job_title: item.job_title,
         contact_phone: item.contact_phone,
         contact_email: item.contact_email,
+        payment_terms: item.payment_terms || '',
       }
     }
   }
@@ -149,7 +169,17 @@ const submit = async () => {
     return
   }
 
-  const payload: BrandPayload = { ...form.value, customer_id: customerId }
+  if (termsError.value) {
+    errorMessage.value = termsError.value
+
+    return
+  }
+
+  const payload: BrandPayload = {
+    ...form.value,
+    customer_id: customerId,
+    payment_terms: brandTermsToStore(form.value.payment_terms),
+  }
 
   isSaving.value = true
   try {
@@ -329,6 +359,44 @@ onUnmounted(() => store.clearCurrentItem())
                 placeholder="budi@example.com"
                 :disabled="isSaving"
               />
+            </VCol>
+            <VCol cols="12">
+              <VTextarea
+                v-model="form.payment_terms"
+                label="Terms of payment"
+                :placeholder="DEFAULT_PAYMENT_TERMS"
+                persistent-placeholder
+                rows="2"
+                auto-grow
+                :counter="PAYMENT_TERMS_MAX_LENGTH"
+                :error-messages="termsError"
+                hint="One term per line. New quotations for this brand start from these terms; the seller can still change them on a single quotation. Leave empty to use the standard wording shown."
+                persistent-hint
+                :disabled="isSaving"
+              >
+                <template #append-inner>
+                  <VChip
+                    v-if="termsOwn"
+                    size="x-small"
+                    color="info"
+                    variant="tonal"
+                  >
+                    Own terms
+                  </VChip>
+                </template>
+              </VTextarea>
+              <div class="d-flex justify-end">
+                <VBtn
+                  v-if="form.payment_terms"
+                  size="small"
+                  variant="text"
+                  prepend-icon="ri-arrow-go-back-line"
+                  :disabled="isSaving"
+                  @click="form.payment_terms = ''"
+                >
+                  Use the standard wording
+                </VBtn>
+              </div>
             </VCol>
 
             <VCol

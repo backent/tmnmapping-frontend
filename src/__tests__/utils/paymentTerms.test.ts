@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PAYMENT_TERMS,
   PAYMENT_TERMS_MAX_LENGTH,
-  customerPaymentTerms,
-  customerTermsToStore,
+  brandPaymentTerms,
+  brandTermsToStore,
   hasOwnPaymentTerms,
   isCustomPaymentTerms,
   normalizePaymentTerms,
@@ -44,24 +44,24 @@ describe('payment terms', () => {
   })
 })
 
-// Terms of payment per customer (2026-11-27).
-describe('customer payment terms', () => {
+// Terms of payment per brand (2026-11-27; on the customer at first).
+describe('brand payment terms', () => {
   const own = '30% Down Payment\n70% Final Payment'
 
-  it('starts a quotation from the customer\'s terms, or the standard wording', () => {
-    expect(customerPaymentTerms(' 30% Down Payment \n\n70% Final Payment ')).toBe(own)
-    expect(customerPaymentTerms('')).toBe(DEFAULT_PAYMENT_TERMS)
-    expect(customerPaymentTerms(null)).toBe(DEFAULT_PAYMENT_TERMS)
+  it('starts a quotation from the brand\'s terms, or the standard wording', () => {
+    expect(brandPaymentTerms(' 30% Down Payment \n\n70% Final Payment ')).toBe(own)
+    expect(brandPaymentTerms('')).toBe(DEFAULT_PAYMENT_TERMS)
+    expect(brandPaymentTerms(null)).toBe(DEFAULT_PAYMENT_TERMS)
   })
 
-  it('stores the standard wording on a customer as empty, so it reads as standard', () => {
-    expect(customerTermsToStore(DEFAULT_PAYMENT_TERMS)).toBe('')
-    expect(customerTermsToStore(`  ${DEFAULT_PAYMENT_TERMS.replace('\n', '\n\n')}  `)).toBe('')
-    expect(customerTermsToStore(own)).toBe(own)
-    expect(customerTermsToStore('   ')).toBe('')
+  it('stores the standard wording on a brand as empty, so it reads as standard', () => {
+    expect(brandTermsToStore(DEFAULT_PAYMENT_TERMS)).toBe('')
+    expect(brandTermsToStore(`  ${DEFAULT_PAYMENT_TERMS.replace('\n', '\n\n')}  `)).toBe('')
+    expect(brandTermsToStore(own)).toBe(own)
+    expect(brandTermsToStore('   ')).toBe('')
   })
 
-  it('marks only a customer with terms of their own', () => {
+  it('marks only a brand with terms of its own', () => {
     expect(hasOwnPaymentTerms(own)).toBe(true)
     expect(hasOwnPaymentTerms(DEFAULT_PAYMENT_TERMS)).toBe(false)
     expect(hasOwnPaymentTerms('')).toBe(false)

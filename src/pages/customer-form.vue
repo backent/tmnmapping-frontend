@@ -7,12 +7,6 @@ import { industryOptions } from '@/utils/industryOptions'
 import { STATUS_OPTIONS } from '@/types/advertiser'
 import type { CustomerPayload } from '@/types/advertiser'
 import { extractApiError } from '@/utils/apiError'
-import {
-  DEFAULT_PAYMENT_TERMS,
-  PAYMENT_TERMS_MAX_LENGTH,
-  customerTermsToStore,
-  hasOwnPaymentTerms,
-} from '@/utils/paymentTerms'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,18 +21,8 @@ const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
 
-const form = ref<CustomerPayload>({ code: '', name: '', industry_id: 0, payment_terms: '', status: 'active' })
-
-/**
- * This customer's Terms Of Payment (2026-11-27). A new quotation for the customer
- * starts from them, and the seller can still change them on that one quotation. Left
- * empty, the customer uses the standard wording, shown as the placeholder.
- */
-const termsOwn = computed(() => hasOwnPaymentTerms(form.value.payment_terms))
-
-const termsError = computed(() => (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH
-  ? `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
-  : ''))
+// Terms of payment are set on the brand (2026-11-27), not here.
+const form = ref<CustomerPayload>({ code: '', name: '', industry_id: 0, status: 'active' })
 
 /**
  * The industry is chosen from the list (2026-11-27), so it is spelled one way. The
@@ -84,7 +68,6 @@ const fetchItem = async () => {
         code: item.code,
         name: item.name,
         industry_id: item.industry_id || 0,
-        payment_terms: item.payment_terms || '',
         status: item.status,
       }
       loadedIndustryId.value = item.industry_id || null
@@ -116,15 +99,9 @@ const submit = async () => {
 
     return
   }
-  if (termsError.value) {
-    errorMessage.value = termsError.value
-
-    return
-  }
-
   isSaving.value = true
   try {
-    const payload = { ...form.value, payment_terms: customerTermsToStore(form.value.payment_terms) }
+    const payload = { ...form.value }
     if (isEdit.value && itemId.value)
       await store.update(itemId.value, payload)
     else
@@ -238,44 +215,6 @@ onUnmounted(() => store.clearCurrentItem())
                 persistent-hint
                 :disabled="isSaving"
               />
-            </VCol>
-            <VCol cols="12">
-              <VTextarea
-                v-model="form.payment_terms"
-                label="Terms of payment"
-                :placeholder="DEFAULT_PAYMENT_TERMS"
-                persistent-placeholder
-                rows="2"
-                auto-grow
-                :counter="PAYMENT_TERMS_MAX_LENGTH"
-                :error-messages="termsError"
-                hint="One term per line. New quotations for this customer start from these terms; the seller can still change them on a single quotation. Leave empty to use the standard wording shown."
-                persistent-hint
-                :disabled="isSaving"
-              >
-                <template #append-inner>
-                  <VChip
-                    v-if="termsOwn"
-                    size="x-small"
-                    color="info"
-                    variant="tonal"
-                  >
-                    Own terms
-                  </VChip>
-                </template>
-              </VTextarea>
-              <div class="d-flex justify-end">
-                <VBtn
-                  v-if="form.payment_terms"
-                  size="small"
-                  variant="text"
-                  prepend-icon="ri-arrow-go-back-line"
-                  :disabled="isSaving"
-                  @click="form.payment_terms = ''"
-                >
-                  Use the standard wording
-                </VBtn>
-              </div>
             </VCol>
             <VCol
               cols="12"
