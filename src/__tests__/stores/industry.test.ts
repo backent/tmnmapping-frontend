@@ -12,7 +12,7 @@ vi.mock('@/http/industry', () => ({
 }))
 
 const retail: Industry = {
-  id: 1, name: 'Retail', status: 'active', customer_count: 2, created_at: '', updated_at: '',
+  id: 1, name: 'Retail', status: 'active', customer_count: 2, brand_count: 0, created_at: '', updated_at: '',
 }
 
 describe('industry store (2026-11-27)', () => {

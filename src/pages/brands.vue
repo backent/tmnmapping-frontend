@@ -172,7 +172,7 @@ const handleImport = async (file: File) => {
         <VCardText>
           <VTextField
             v-model="searchQuery"
-            label="Search by code, brand, category or customer"
+            label="Search by code, brand, industry or customer"
             placeholder="Type to search..."
             prepend-inner-icon="ri-search-line"
             variant="outlined"
@@ -223,12 +223,12 @@ const handleImport = async (file: File) => {
                     Customer
                   </SortableTh>
                   <SortableTh
-                    column="category"
+                    column="industry"
                     :order-by="orderBy"
                     :order-direction="orderDirection"
                     @sort="handleSort"
                   >
-                    Category
+                    Industry
                   </SortableTh>
                   <SortableTh
                     column="status"
@@ -275,7 +275,7 @@ const handleImport = async (file: File) => {
                     </div>
                   </td>
                   <td>
-                    <span class="text-body-2">{{ item.category || '—' }}</span>
+                    <span class="text-body-2">{{ item.industry || '—' }}</span>
                   </td>
                   <td>
                     <VChip

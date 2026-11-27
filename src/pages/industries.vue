@@ -4,12 +4,13 @@ import { useAuthStore } from '@/stores/auth'
 import { STATUS_OPTIONS } from '@/types/advertiser'
 import type { Industry, IndustryPayload, MasterDataStatus } from '@/types/advertiser'
 import { extractApiError } from '@/utils/apiError'
-import { isDuplicateIndustryName, normalizeIndustryName } from '@/utils/industryOptions'
+import { industryUsage, isDuplicateIndustryName, normalizeIndustryName } from '@/utils/industryOptions'
 
 /**
- * The industry list a customer's industry is chosen from (2026-11-27). It replaced a
- * free-text field, so one industry is spelled one way. Everyone who reads customers
- * sees it; admin and sales admin maintain it.
+ * The industry list a customer's industry is chosen from (2026-11-27), and a brand's
+ * too (migration 040, in place of its free-text category). It replaced free text, so
+ * one industry is spelled one way. Everyone who reads customers sees it; admin and
+ * sales admin maintain it.
  */
 const store = useIndustryStore()
 const authStore = useAuthStore()
@@ -182,9 +183,9 @@ const handleDelete = async () => {
 
         <VCardText>
           <div class="text-body-2 text-medium-emphasis mb-4">
-            The list a customer's industry is chosen from. Renaming an industry renames
-            it on every customer that uses it. An industry in use cannot be deleted; set
-            it inactive to stop offering it.
+            The list a customer's or brand's industry is chosen from. Renaming an
+            industry renames it on every customer and brand that uses it. An industry in
+            use cannot be deleted; set it inactive to stop offering it.
           </div>
 
           <div class="d-flex flex-wrap gap-4 mb-4">
@@ -234,6 +235,9 @@ const handleDelete = async () => {
                   <th class="text-uppercase text-end">
                     Customers
                   </th>
+                  <th class="text-uppercase text-end">
+                    Brands
+                  </th>
                   <th
                     v-if="canManage"
                     class="text-uppercase text-center"
@@ -262,6 +266,9 @@ const handleDelete = async () => {
                   <td class="text-end">
                     {{ item.customer_count }}
                   </td>
+                  <td class="text-end">
+                    {{ item.brand_count }}
+                  </td>
                   <td
                     v-if="canManage"
                     class="text-center text-no-wrap"
@@ -282,23 +289,23 @@ const handleDelete = async () => {
                       color="error"
                       variant="text"
                       :aria-label="`Delete ${item.name}`"
-                      :disabled="item.customer_count > 0"
+                      :disabled="!!industryUsage(item)"
                       @click="confirmDelete(item)"
                     >
                       <VIcon icon="ri-delete-bin-line" />
                       <VTooltip
-                        v-if="item.customer_count > 0"
+                        v-if="industryUsage(item)"
                         activator="parent"
                         location="top"
                       >
-                        In use by {{ item.customer_count }} {{ item.customer_count === 1 ? 'customer' : 'customers' }}. Set it inactive instead.
+                        In use by {{ industryUsage(item) }}. Set it inactive instead.
                       </VTooltip>
                     </VBtn>
                   </td>
                 </tr>
                 <tr v-if="store.items.length === 0">
                   <td
-                    :colspan="canManage ? 4 : 3"
+                    :colspan="canManage ? 5 : 4"
                     class="text-center text-disabled py-8"
                   >
                     {{ searchQuery || statusFilter ? 'No industry matches.' : 'No industries yet.' }}
@@ -348,7 +355,7 @@ const handleDelete = async () => {
               :counter="100"
               maxlength="100"
               :error-messages="nameError"
-              :hint="editing && editing.customer_count ? `Renaming changes it on ${editing.customer_count} ${editing.customer_count === 1 ? 'customer' : 'customers'}.` : ''"
+              :hint="editing && industryUsage(editing) ? `Renaming changes it on ${industryUsage(editing)}.` : ''"
               persistent-hint
               :disabled="isSaving"
               class="mb-4"
@@ -389,7 +396,7 @@ const handleDelete = async () => {
       <VCard>
         <VCardTitle>Confirm Delete</VCardTitle>
         <VCardText>
-          Delete "<strong>{{ itemToDelete?.name }}</strong>"? No customer uses it.
+          Delete "<strong>{{ itemToDelete?.name }}</strong>"? No customer or brand uses it.
         </VCardText>
         <VCardActions class="justify-end">
           <VBtn
