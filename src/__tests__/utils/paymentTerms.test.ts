@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_PAYMENT_TERMS,
+  customerPaymentTerms,
+  customerTermsToStore,
+  hasOwnPaymentTerms,
   isCustomPaymentTerms,
   normalizePaymentTerms,
   paymentTermLines,
+  sameTerms,
 } from '@/utils/paymentTerms'
 
 describe('payment terms', () => {
@@ -31,5 +35,34 @@ describe('payment terms', () => {
     expect(isCustomPaymentTerms(DEFAULT_PAYMENT_TERMS)).toBe(false)
     expect(isCustomPaymentTerms(` ${DEFAULT_PAYMENT_TERMS.replace('\n', '\r\n\r\n')} `)).toBe(false)
     expect(isCustomPaymentTerms('')).toBe(false)
+  })
+})
+
+// Terms of payment per customer (2026-11-27).
+describe('customer payment terms', () => {
+  const own = '30% Down Payment\n70% Final Payment'
+
+  it('starts a quotation from the customer\'s terms, or the standard wording', () => {
+    expect(customerPaymentTerms(' 30% Down Payment \n\n70% Final Payment ')).toBe(own)
+    expect(customerPaymentTerms('')).toBe(DEFAULT_PAYMENT_TERMS)
+    expect(customerPaymentTerms(null)).toBe(DEFAULT_PAYMENT_TERMS)
+  })
+
+  it('stores the standard wording on a customer as empty, so it reads as standard', () => {
+    expect(customerTermsToStore(DEFAULT_PAYMENT_TERMS)).toBe('')
+    expect(customerTermsToStore(`  ${DEFAULT_PAYMENT_TERMS.replace('\n', '\n\n')}  `)).toBe('')
+    expect(customerTermsToStore(own)).toBe(own)
+    expect(customerTermsToStore('   ')).toBe('')
+  })
+
+  it('marks only a customer with terms of their own', () => {
+    expect(hasOwnPaymentTerms(own)).toBe(true)
+    expect(hasOwnPaymentTerms(DEFAULT_PAYMENT_TERMS)).toBe(false)
+    expect(hasOwnPaymentTerms('')).toBe(false)
+  })
+
+  it('compares terms as they print', () => {
+    expect(sameTerms(' 30% Down Payment\r\n70% Final Payment ', own)).toBe(true)
+    expect(sameTerms(own, DEFAULT_PAYMENT_TERMS)).toBe(false)
   })
 })
