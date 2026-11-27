@@ -480,33 +480,16 @@ const print = () => window.print()
           </table>
 
           <!--
-            Two signatures side by side (2026-11-27). Left: a blank line for the client
-            to sign the printed copy by hand, with the quotation's Attention To and Job
-            Title below it. Right: the approver as they were when they approved
-            (2026-11-12), signature above the line, name and job title below. While it
-            waits (2026-11-27), the name and title of the person it waits on, with no
-            signature yet; blank on a draft or returned quotation, and on quotations
-            approved before signatures existed. Client left and approver right since
-            2026-11-27 16:55 WIB (they were the other way round).
+            Two signatures side by side (2026-11-27). Left: the approver as they were
+            when they approved (2026-11-12), signature above the line, name and job
+            title below. While it waits (2026-11-27), the name and title of the person
+            it waits on, with no signature yet; blank on a draft or returned quotation,
+            and on quotations approved before signatures existed. Right: a blank line
+            for the client to sign the printed copy by hand, with the quotation's
+            Attention To and Job Title below it. Approver left and client right since
+            2026-11-27 21:57 WIB (16:55 to 21:57 it was the other way round).
           -->
           <div class="qd-signs">
-            <div class="qd-sign">
-              <div class="qd-strong">
-                Accepted by:
-              </div>
-              <div class="qd-sign__space" />
-              <div class="qd-sign__line" />
-              <div
-                v-if="client.name"
-                class="qd-strong"
-              >
-                {{ client.name }}
-              </div>
-              <div v-if="client.title">
-                {{ client.title }}
-              </div>
-            </div>
-
             <div class="qd-sign">
               <div class="qd-strong">
                 Approved by:
@@ -528,6 +511,23 @@ const print = () => window.print()
               </div>
               <div v-if="approver.title">
                 {{ approver.title }}
+              </div>
+            </div>
+
+            <div class="qd-sign">
+              <div class="qd-strong">
+                Accepted by:
+              </div>
+              <div class="qd-sign__space" />
+              <div class="qd-sign__line" />
+              <div
+                v-if="client.name"
+                class="qd-strong"
+              >
+                {{ client.name }}
+              </div>
+              <div v-if="client.title">
+                {{ client.title }}
               </div>
             </div>
           </div>
