@@ -176,6 +176,14 @@ export const routes = [
         meta: { permission: 'customers.manage' },
       },
       {
+        // The list a customer's industry is chosen from (2026-11-27). Everyone who
+        // reads customers sees it; adding and editing need industries.manage.
+        path: 'industries',
+        name: 'industries',
+        component: () => import('@/pages/industries.vue'),
+        meta: { permission: 'customers.view' },
+      },
+      {
         path: 'advertiser-brands',
         name: 'advertiser-brands',
         component: () => import('@/pages/brands.vue'),

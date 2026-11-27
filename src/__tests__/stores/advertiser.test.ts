@@ -47,6 +47,7 @@ const acme: Customer = {
   id: 1,
   code: 'CUST-001',
   name: 'Acme',
+  industry_id: 3,
   industry: 'Retail',
   status: 'active',
   created_at: '2026-09-01T00:00:00Z',
@@ -172,7 +173,7 @@ describe('advertiser stores', () => {
       const store = useCustomerStore()
 
       store.items = [acme]
-      await store.update(1, { code: 'CUST-001', name: 'Renamed', industry: 'Retail', status: 'active' })
+      await store.update(1, { code: 'CUST-001', name: 'Renamed', industry_id: 3, status: 'active' })
 
       expect(store.items[0].name).toBe('Renamed')
     })

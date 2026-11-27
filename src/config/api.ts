@@ -111,6 +111,12 @@ export const apiConfig = {
     customers_export: '/customers-export',
     customers_template: '/customers-template',
 
+    industries_list: '/industries',
+    industries_get: '/industries/:id',
+    industries_create: '/industries',
+    industries_update: '/industries/:id',
+    industries_delete: '/industries/:id',
+
     brands_list: '/brands',
     brands_get: '/brands/:id',
     brands_create: '/brands',

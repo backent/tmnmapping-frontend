@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from 'vue-router'
 import { useCustomerStore } from '@/stores/advertiser'
+import { useIndustryStore } from '@/stores/industry'
+import { useAuthStore } from '@/stores/auth'
+import { industryOptions } from '@/utils/industryOptions'
 import { STATUS_OPTIONS } from '@/types/advertiser'
 import type { CustomerPayload } from '@/types/advertiser'
 import { extractApiError } from '@/utils/apiError'
@@ -8,15 +11,48 @@ import { extractApiError } from '@/utils/apiError'
 const route = useRoute()
 const router = useRouter()
 const store = useCustomerStore()
+const industryStore = useIndustryStore()
+const authStore = useAuthStore()
 
 const isEdit = computed(() => !!route.params.id)
 const itemId = computed(() => (isEdit.value ? Number(route.params.id) : null))
 
-const form = ref<CustomerPayload>({ code: '', name: '', industry: '', status: 'active' })
-
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
+
+const form = ref<CustomerPayload>({ code: '', name: '', industry_id: 0, status: 'active' })
+
+/**
+ * The industry is chosen from the list (2026-11-27), so it is spelled one way. The
+ * picker holds null for none; the API takes 0.
+ */
+const industryId = computed<number | null>({
+  get: () => form.value.industry_id || null,
+  set: (value: number | null) => { form.value.industry_id = value ?? 0 },
+})
+
+// The customer's industry as loaded, which stays offered even if it has since been
+// set inactive.
+const loadedIndustryId = ref<number | null>(null)
+
+const industryItems = computed(() => industryOptions(industryStore.all, loadedIndustryId.value))
+
+const industriesLoading = ref(false)
+const canManageIndustries = computed(() => authStore.can('industries.manage'))
+
+const loadIndustries = async () => {
+  industriesLoading.value = true
+  try {
+    await industryStore.fetchAll()
+  }
+  catch (error: any) {
+    errorMessage.value = extractApiError(error, 'Failed to load the industry list')
+  }
+  finally {
+    industriesLoading.value = false
+  }
+}
 
 const fetchItem = async () => {
   if (!itemId.value)
@@ -26,8 +62,10 @@ const fetchItem = async () => {
     await store.fetchById(itemId.value)
 
     const item = store.currentItem
-    if (item)
-      form.value = { code: item.code, name: item.name, industry: item.industry, status: item.status }
+    if (item) {
+      form.value = { code: item.code, name: item.name, industry_id: item.industry_id || 0, status: item.status }
+      loadedIndustryId.value = item.industry_id || null
+    }
   }
   catch (error: any) {
     errorMessage.value = extractApiError(error, 'Failed to load customer')
@@ -38,6 +76,7 @@ const fetchItem = async () => {
 }
 
 onMounted(() => {
+  loadIndustries()
   if (isEdit.value)
     fetchItem()
 })
@@ -135,11 +174,28 @@ onUnmounted(() => store.clearCurrentItem())
               cols="12"
               md="6"
             >
-              <VTextField
-                v-model="form.industry"
+              <VAutocomplete
+                v-model="industryId"
+                :items="industryItems"
                 label="Industry"
+                placeholder="Choose from the list"
+                clearable
+                :loading="industriesLoading"
                 :disabled="isSaving"
+                no-data-text="No industry matches"
+                hide-details
               />
+              <div class="text-caption text-medium-emphasis mt-1 ms-4">
+                <template v-if="canManageIndustries">
+                  Not on the list?
+                  <RouterLink :to="{ name: 'industries' }">
+                    Add it under Industries
+                  </RouterLink>
+                </template>
+                <template v-else>
+                  Not on the list? Ask an admin or sales admin to add it.
+                </template>
+              </div>
             </VCol>
             <VCol
               cols="12"
