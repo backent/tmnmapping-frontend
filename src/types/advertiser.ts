@@ -17,12 +17,6 @@ export interface Customer {
 
   /** That industry's name, read with it. Empty when there is none. */
   industry: string
-
-  /**
-   * This customer's Terms Of Payment, one term per line (2026-11-27). Empty: the
-   * template wording. A new quotation starts from it.
-   */
-  payment_terms: string
   status: MasterDataStatus
   created_at: string
   updated_at: string
@@ -34,9 +28,6 @@ export interface CustomerPayload {
 
   /** An industry from the list, or 0 for none. */
   industry_id: number
-
-  /** Empty for the template wording. */
-  payment_terms: string
   status: MasterDataStatus
 }
 
@@ -81,6 +72,12 @@ export interface Brand {
   contact_phone: string
   contact_email: string
 
+  /**
+   * This brand's Terms Of Payment, one term per line (2026-11-27; on the customer at
+   * first). Empty: the template wording. A new quotation for the brand starts from it.
+   */
+  payment_terms: string
+
   created_at: string
   updated_at: string
 }
@@ -97,6 +94,9 @@ export interface BrandPayload {
   job_title: string
   contact_phone: string
   contact_email: string
+
+  /** Empty for the template wording. */
+  payment_terms: string
 }
 
 export interface SalesAssignment {

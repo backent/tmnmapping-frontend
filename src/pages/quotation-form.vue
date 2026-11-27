@@ -18,7 +18,7 @@ import {
 } from '@/utils/buildingPicker'
 import type { PriceableBuilding } from '@/utils/buildingPicker'
 import { useAdvertiserBrandStore } from '@/stores/advertiser'
-import { getCustomerById, getSalesAssignments } from '@/http/advertiser'
+import { getBrandById, getSalesAssignments } from '@/http/advertiser'
 import type { SalesAssignment } from '@/types/advertiser'
 import { brandOptionsFrom, customerOptionsFrom } from '@/utils/assignmentOptions'
 import type { CurrentPair } from '@/utils/assignmentOptions'
@@ -37,7 +37,7 @@ import { DEFAULT_VAT_PERCENT, vatPercentToRate, vatRateToPercent } from '@/utils
 import {
   DEFAULT_PAYMENT_TERMS,
   PAYMENT_TERMS_MAX_LENGTH,
-  customerPaymentTerms,
+  brandPaymentTerms,
   normalizePaymentTerms,
   paymentTermLines,
   sameTerms,
@@ -142,33 +142,34 @@ const form = ref({
 })
 
 /**
- * Terms of payment start from the customer's (2026-11-27): their own, or the standard
- * wording when they have none. The seller may change them for this one quotation.
+ * Terms of payment start from the brand's (2026-11-27; the customer's at first): its
+ * own, or the standard wording when it has none. The seller may change them for this
+ * one quotation.
  *
- * customerTerms is what the chosen customer has; prefilledTerms is what was last put in
- * the field automatically. Choosing another customer replaces the field only while it
- * still holds what was prefilled, so terms the seller typed are never overwritten.
+ * brandTerms is what the chosen brand has; prefilledTerms is what was last put in the
+ * field automatically. Choosing another brand replaces the field only while it still
+ * holds what was prefilled, so terms the seller typed are never overwritten.
  */
-const customerTerms = ref(DEFAULT_PAYMENT_TERMS)
+const brandTerms = ref(DEFAULT_PAYMENT_TERMS)
 const prefilledTerms = ref(DEFAULT_PAYMENT_TERMS)
-const customerTermsName = ref('')
-const customerHasOwnTerms = ref(false)
+const brandTermsName = ref('')
+const brandHasOwnTerms = ref(false)
 
-// Loading a saved quotation sets its customer; its stored terms must stay as they are.
-let keepTermsOnNextCustomer = false
+// Loading a saved quotation sets its brand; its stored terms must stay as they are.
+let keepTermsOnNextBrand = false
 let termsRequest = 0
 
-const loadCustomerTerms = async (customerId: number | null) => {
+const loadBrandTerms = async (brandId: number | null) => {
   const request = ++termsRequest
-  const keep = keepTermsOnNextCustomer
+  const keep = keepTermsOnNextBrand
 
-  keepTermsOnNextCustomer = false
+  keepTermsOnNextBrand = false
 
   let own = ''
   let name = ''
-  if (customerId) {
+  if (brandId) {
     try {
-      const response = await getCustomerById(customerId)
+      const response = await getBrandById(brandId)
 
       own = response.data?.payment_terms ?? ''
       name = response.data?.name ?? ''
@@ -180,11 +181,11 @@ const loadCustomerTerms = async (customerId: number | null) => {
   if (request !== termsRequest)
     return
 
-  const terms = customerPaymentTerms(own)
+  const terms = brandPaymentTerms(own)
 
-  customerTerms.value = terms
-  customerTermsName.value = name
-  customerHasOwnTerms.value = !!normalizePaymentTerms(own)
+  brandTerms.value = terms
+  brandTermsName.value = name
+  brandHasOwnTerms.value = !!normalizePaymentTerms(own)
 
   if (keep) {
     prefilledTerms.value = form.value.payment_terms
@@ -197,23 +198,23 @@ const loadCustomerTerms = async (customerId: number | null) => {
   }
 }
 
-watch(() => form.value.customer_id, id => loadCustomerTerms(id))
+watch(() => form.value.brand_id, id => loadBrandTerms(id))
 
-// Differs from the customer's terms: changed for this quotation only.
-const paymentTermsCustom = computed(() => !sameTerms(form.value.payment_terms, customerTerms.value))
+// Differs from the brand's terms: changed for this quotation only.
+const paymentTermsCustom = computed(() => !sameTerms(form.value.payment_terms, brandTerms.value))
 
 const paymentTermsSource = computed(() => {
-  if (!form.value.customer_id)
-    return 'Choose a customer first: a new quotation starts from that customer\'s terms.'
-  if (customerHasOwnTerms.value)
-    return `Starts from the terms set on ${customerTermsName.value || 'this customer'}. Changes here apply to this quotation only.`
+  if (!form.value.brand_id)
+    return 'Choose a brand first: a new quotation starts from that brand\'s terms.'
+  if (brandHasOwnTerms.value)
+    return `Starts from the terms set on ${brandTermsName.value || 'this brand'}. Changes here apply to this quotation only.`
 
-  return `${customerTermsName.value || 'This customer'} has no terms of its own, so this is the standard wording. Changes here apply to this quotation only.`
+  return `${brandTermsName.value || 'This brand'} has no terms of its own, so this is the standard wording. Changes here apply to this quotation only.`
 })
 
 const paymentTermsError = computed(() => {
   if (!normalizePaymentTerms(form.value.payment_terms))
-    return 'Enter at least one payment term, or reset to the customer\'s terms'
+    return 'Enter at least one payment term, or reset to the brand\'s terms'
   if (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH)
     return `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
 
@@ -221,7 +222,7 @@ const paymentTermsError = computed(() => {
 })
 
 const resetPaymentTerms = () => {
-  form.value.payment_terms = customerTerms.value
+  form.value.payment_terms = brandTerms.value
 }
 
 /**
@@ -677,7 +678,7 @@ onMounted(async () => {
 
     const q = store.currentItem
     if (q) {
-      keepTermsOnNextCustomer = true
+      keepTermsOnNextBrand = true
       form.value = {
         customer_id: q.customer_id,
         brand_id: q.brand_id,
@@ -1709,7 +1710,7 @@ const campaignLine = (selection: SelectionPayload) =>
                       prepend-icon="ri-arrow-go-back-line"
                       @click="resetPaymentTerms"
                     >
-                      Reset to the customer's terms
+                      Reset to the brand's terms
                     </VBtn>
                   </div>
                 </VCol>
