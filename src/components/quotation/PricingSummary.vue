@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { APPROVER_ROLE_LABELS, approvalBandFor, formatIdr } from '@/types/quotation'
 import { formatVatPercent } from '@/utils/vat'
+import { describeLines, describeSelection, lineKey, linesOf } from '@/utils/quotationLines'
 import type { ApprovalHint, Pricing, Selection } from '@/types/quotation'
 
 /**
@@ -33,18 +34,14 @@ const band = computed(() => approvalBandFor(props.approval))
 
 const roleLabel = (role: string) => APPROVER_ROLE_LABELS[role] ?? role
 
-// What each line holds, under its heading: "42 buildings" or the package name.
-const describe = (kind: 'placement' | 'bonus') => {
-  const section = props.sections.find(s => s.kind === kind)
-  if (!section)
-    return ''
-  if (section.mode === 'package')
-    return section.sales_package_name
+// Each side's lines (2026-11-27). The heading names what they hold: "42 buildings",
+// a package name, or "Paket Lokal + Paket Baru"; with several lines each one's gross
+// is listed above the side's total.
+const placementLines = computed(() => linesOf(props.sections, 'placement'))
+const bonusLines = computed(() => linesOf(props.sections, 'bonus'))
 
-  const n = section.items.length
-
-  return `${n} building${n === 1 ? '' : 's'}`
-}
+const describe = (kind: 'placement' | 'bonus') =>
+  describeLines(kind === 'placement' ? placementLines.value : bonusLines.value)
 
 const hasBonus = computed(() =>
   !!props.pricing?.bonus_gross || props.sections.some(s => s.kind === 'bonus'))
@@ -108,6 +105,16 @@ const hasBonus = computed(() =>
             class="text-none"
           >· {{ describe('placement') }}</span>
         </div>
+        <template v-if="placementLines.length > 1">
+          <div
+            v-for="(line, index) in placementLines"
+            :key="lineKey(line, index)"
+            class="pricing-line pricing-line--sub"
+          >
+            <span class="text-truncate">{{ index + 1 }} · {{ describeSelection(line) }} · {{ line.weeks }} wk</span>
+            <span>{{ formatIdr(line.gross_price) }}</span>
+          </div>
+        </template>
         <div class="pricing-line">
           <span>Gross</span>
           <span>{{ formatIdr(pricing.placement_gross) }}</span>
@@ -136,6 +143,16 @@ const hasBonus = computed(() =>
               class="text-none"
             >· {{ describe('bonus') }}</span>
           </div>
+          <template v-if="bonusLines.length > 1">
+            <div
+              v-for="(line, index) in bonusLines"
+              :key="lineKey(line, index)"
+              class="pricing-line pricing-line--sub"
+            >
+              <span class="text-truncate">{{ index + 1 }} · {{ describeSelection(line) }} · {{ line.weeks }} wk</span>
+              <span>{{ formatIdr(line.gross_price) }}</span>
+            </div>
+          </template>
           <div class="pricing-line">
             <span>Gross</span>
             <span>{{ formatIdr(pricing.bonus_gross) }}</span>
@@ -240,6 +257,12 @@ const hasBonus = computed(() =>
   font-variant-numeric: tabular-nums;
   gap: 12px;
   line-height: 1.9;
+}
+
+.pricing-line--sub {
+  min-inline-size: 0;
+  font-size: 0.75rem;
+  opacity: 0.75;
 }
 
 .pricing-num {

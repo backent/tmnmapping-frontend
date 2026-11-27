@@ -97,6 +97,18 @@ describe('campaignSummary', () => {
     expect(campaignSummary([placement])).toEqual({ main: '42 buildings · 4 wk', sub: 'No bonus' })
   })
 
+  // Several lines per side (2026-11-27): the first line, how many follow, and the
+  // longest placement line's weeks, never a sum.
+  it('summarises several lines per side', () => {
+    expect(campaignSummary([
+      { kind: 'placement', mode: 'package', package_name: 'Paket Lokal', building_count: 0, weeks: 4 },
+      { kind: 'placement', mode: 'package', package_name: 'Paket Baru', building_count: 0, weeks: 6 },
+      { kind: 'placement', mode: 'building', package_name: '', building_count: 3, weeks: 2 },
+      { kind: 'bonus', mode: 'package', package_name: 'Paket Baru', building_count: 0, weeks: 1 },
+      { kind: 'bonus', mode: 'building', package_name: '', building_count: 1, weeks: 1 },
+    ])).toEqual({ main: 'Package: Paket Lokal + 2 more · 6 wk', sub: '+ bonus Package: Paket Baru + 1 more' })
+  })
+
   it('names a package placement and a building bonus', () => {
     expect(campaignSummary([
       { kind: 'placement', mode: 'package', package_name: 'Jakarta CBD', building_count: 0, weeks: 8 },

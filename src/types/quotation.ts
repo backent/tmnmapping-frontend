@@ -19,6 +19,11 @@ export type QuotationStatus =
 export type SelectionKind = 'placement' | 'bonus'
 export type SelectionMode = 'building' | 'package'
 
+/**
+ * One line of a quotation as the API takes it: one package, or a group of buildings,
+ * with its own campaign values. A side (Placement or Bonus) is a list of these
+ * (2026-11-27; a side held exactly one before).
+ */
 export interface SelectionPayload {
   mode: SelectionMode
   building_ids?: number[]
@@ -46,8 +51,8 @@ export interface QuotationPayload {
 
   /** Terms Of Payment, one per line. Empty: the template wording, or unchanged. */
   payment_terms?: string
-  placement?: SelectionPayload | null
-  bonus?: SelectionPayload | null
+  placement?: SelectionPayload[]
+  bonus?: SelectionPayload[]
 }
 
 export interface SelectionItem {
@@ -61,8 +66,12 @@ export interface SelectionItem {
   impressions: number
 }
 
+/** One stored line. Several may share a side; `position` orders them, from 0. */
 export interface Selection {
   kind: SelectionKind
+
+  /** The line's place within its side, from 0. Absent from older backends. */
+  position?: number
   mode: SelectionMode
   sales_package_id: number
   sales_package_name: string
@@ -118,6 +127,8 @@ export interface ApprovalHint {
 export interface PricingPreview {
   pricing: Pricing
   approval: ApprovalHint
+
+  /** One per line: Placement lines first, each side in order. */
   sections: Selection[]
 }
 
@@ -130,7 +141,7 @@ export interface ApprovalEvent {
   created_at: string
 }
 
-/** One selection, summarised for a list row, which does not load the selections. */
+/** One line, summarised for a list row, which does not load the selections. */
 export interface CampaignLine {
   kind: SelectionKind
   mode: SelectionMode
@@ -144,6 +155,9 @@ export interface Quotation {
   quote_number: string
   sales_user_id: number
   sales_name: string
+
+  /** Who entered it: the owner, or a proxy (admin, sales admin) entering for them. */
+  created_by_user_id: number
   created_by_name: string
   is_proxy_entry: boolean
   customer_id: number
@@ -279,22 +293,32 @@ function describeLine(line: CampaignLine): string {
   return `${line.building_count} building${line.building_count === 1 ? '' : 's'}`
 }
 
+/** One side's lines in a few words: the first line, and how many more follow it. */
+function describeSide(lines: CampaignLine[]): string {
+  const [first, ...rest] = lines
+
+  return rest.length ? `${describeLine(first)} + ${rest.length} more` : describeLine(first)
+}
+
 /**
  * The Campaign cell of a list row: the placement and its weeks, then the bonus.
  *
- * Only the placement's weeks are shown on the first line. Bonus weeks run alongside
- * it, and adding them up would read as a longer campaign than was sold.
+ * Only the placement's weeks are shown on the first line, and with several placement
+ * lines it is the longest: the lines run alongside each other, as the bonus does, and
+ * adding them up would read as a longer campaign than was sold.
  */
 export function campaignSummary(lines: CampaignLine[] | undefined): { main: string; sub: string } {
-  const placement = lines?.find(l => l.kind === 'placement')
-  const bonus = lines?.find(l => l.kind === 'bonus')
+  const placement = (lines ?? []).filter(l => l.kind === 'placement')
+  const bonus = (lines ?? []).filter(l => l.kind === 'bonus')
 
-  if (!placement)
-    return { main: 'Nothing selected yet', sub: bonus ? `+ bonus ${describeLine(bonus)}` : '' }
+  if (!placement.length)
+    return { main: 'Nothing selected yet', sub: bonus.length ? `+ bonus ${describeSide(bonus)}` : '' }
+
+  const weeks = Math.max(...placement.map(l => l.weeks || 0))
 
   return {
-    main: `${describeLine(placement)} · ${placement.weeks} wk`,
-    sub: bonus ? `+ bonus ${describeLine(bonus)}` : 'No bonus',
+    main: `${describeSide(placement)} · ${weeks} wk`,
+    sub: bonus.length ? `+ bonus ${describeSide(bonus)}` : 'No bonus',
   }
 }
 

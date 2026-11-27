@@ -74,8 +74,8 @@ export const useQuotationStore = defineStore('quotation', {
       }
     },
 
-    async fetchCounts() {
-      const response = await getDashboardCounts()
+    async fetchCounts(params?: { all?: boolean }) {
+      const response = await getDashboardCounts(params)
 
       this.counts = response.data || this.counts
 
@@ -183,10 +183,10 @@ export const useQuotationStore = defineStore('quotation', {
       discount: number
       tax_rate?: number
       sales_user_id?: number | null
-      placement?: SelectionPayload | null
-      bonus?: SelectionPayload | null
+      placement?: SelectionPayload[]
+      bonus?: SelectionPayload[]
     }) {
-      if (!payload.placement && !payload.bonus) {
+      if (!payload.placement?.length && !payload.bonus?.length) {
         this.preview = null
 
         return null

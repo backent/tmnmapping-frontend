@@ -8,6 +8,8 @@ import { formatCalendarDate, isPastCalendarDate } from '@/utils/date'
 import { approvalTrack, latestEvent } from '@/utils/quotationDetail'
 import { isCustomPaymentTerms, paymentTermLines } from '@/utils/paymentTerms'
 import type { TrackState } from '@/utils/quotationDetail'
+import { canDeleteQuotation, canEditQuotation } from '@/utils/quotationAccess'
+import { describeSelection, lineKey, lineName, linesOf, storedSide } from '@/utils/quotationLines'
 import {
   APPROVER_ROLE_LABELS,
   QUOTATION_STATUS_COLORS,
@@ -18,7 +20,6 @@ import {
   formatIdr,
   isPending,
   isUnpriced,
-  selectionPayloadFrom,
 } from '@/types/quotation'
 
 const route = useRoute()
@@ -53,17 +54,19 @@ const isMyQueue = computed(() =>
 // approval without one (2026-11-12). Say so here instead of offering a doomed button.
 const needsSignature = computed(() => isMyQueue.value && !authStore.currentUser?.has_signature)
 
-const isOwner = computed(() =>
-  !!quotation.value && quotation.value.sales_user_id === authStore.currentUser?.id)
+// The owner, whoever entered it on the owner's behalf, or a quotation admin (admin,
+// sales admin) may edit, submit and delete; see utils/quotationAccess. Only the owner
+// was offered them until 2026-11-26, which stranded a proxy's own drafts.
+const viewer = computed(() => ({
+  userId: authStore.currentUser?.id,
+  isQuotationAdmin: authStore.isQuotationAdmin,
+}))
 
-const canEdit = computed(() => !!quotation.value && quotation.value.is_editable && isOwner.value)
+const canEdit = computed(() => !!quotation.value && canEditQuotation(quotation.value, viewer.value))
 
 // Only a draft is deleted. A returned quotation is on the approval record and is
 // resubmitted, not thrown away.
-const canDelete = computed(() => isOwner.value && quotation.value?.status === 'draft')
-
-const placement = computed(() => quotation.value?.selections.find(s => s.kind === 'placement'))
-const bonus = computed(() => quotation.value?.selections.find(s => s.kind === 'bonus'))
+const canDelete = computed(() => !!quotation.value && canDeleteQuotation(quotation.value, viewer.value))
 
 // A draft's stored totals are zero until it is submitted, so it is shown a preview
 // priced at today's rates instead, labelled as an estimate.
@@ -105,9 +108,12 @@ const buildingGroups = computed(() => {
   const term = buildingSearch.value.trim().toLowerCase()
 
   return (quotation.value?.selections ?? [])
-    .filter(s => s.items.length)
-    .map(s => ({
+    .map((s, index) => ({ s, index }))
+    .filter(({ s }) => s.items.length)
+    .map(({ s, index }) => ({
+      key: lineKey(s, index),
       kind: s.kind,
+      label: lineName(s.kind, s.position ?? 0, linesOf(quotation.value?.selections, s.kind).length),
       total: s.items.length,
       items: term
         ? s.items.filter(i => `${i.building_name} ${i.building_iris_code} ${i.citytown} ${i.building_type}`.toLowerCase().includes(term))
@@ -124,8 +130,8 @@ const previewDraft = async () => {
     discount: q.discount,
     tax_rate: q.tax_rate,
     sales_user_id: q.sales_user_id,
-    placement: placement.value ? selectionPayloadFrom(placement.value) : null,
-    bonus: bonus.value ? selectionPayloadFrom(bonus.value) : null,
+    placement: storedSide(q.selections, 'placement'),
+    bonus: storedSide(q.selections, 'bonus'),
   }).catch(() => null)
 }
 
@@ -589,8 +595,8 @@ const trackColor: Record<TrackState, string | undefined> = {
                     </thead>
                     <tbody>
                       <tr
-                        v-for="section in quotation.selections"
-                        :key="section.kind"
+                        v-for="(section, index) in quotation.selections"
+                        :key="lineKey(section, index)"
                       >
                         <td>
                           <VChip
@@ -603,9 +609,7 @@ const trackColor: Record<TrackState, string | undefined> = {
                           </VChip>
                         </td>
                         <td>
-                          {{ section.mode === 'package'
-                            ? section.sales_package_name
-                            : `${section.items.length} ${section.items.length === 1 ? 'building' : 'buildings'}` }}
+                          {{ describeSelection(section) }}
                           <div class="text-caption text-disabled">
                             {{ section.screen_count }} screens
                           </div>
@@ -673,20 +677,20 @@ const trackColor: Record<TrackState, string | undefined> = {
                       <tbody>
                         <template
                           v-for="group in buildingGroups"
-                          :key="group.kind"
+                          :key="group.key"
                         >
                           <tr class="bg-var-theme-background">
                             <td
                               colspan="3"
                               class="text-caption text-uppercase font-weight-medium"
                             >
-                              {{ group.kind }} · {{ group.total }} {{ group.total === 1 ? 'building' : 'buildings' }}
+                              {{ group.label }} · {{ group.total }} {{ group.total === 1 ? 'building' : 'buildings' }}
                               <span v-if="group.items.length !== group.total"> · {{ group.items.length }} match</span>
                             </td>
                           </tr>
                           <tr
                             v-for="item in group.items"
-                            :key="`${group.kind}-${item.building_id}`"
+                            :key="`${group.key}-${item.building_id}`"
                           >
                             <td>
                               {{ item.building_name }}

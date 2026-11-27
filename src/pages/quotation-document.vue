@@ -10,7 +10,9 @@ import {
 import { formatVatPercent } from '@/utils/vat'
 import { paymentTermLines } from '@/utils/paymentTerms'
 import { approvalSignatureUrl } from '@/http/signature'
-import { signerTitle } from '@/utils/approvalSignature'
+import { clientSigner, signerTitle } from '@/utils/approvalSignature'
+import { firstColumnHead, firstColumnLines } from '@/utils/quotationDocumentLines'
+import { lineKey, linesOf, longestWeeks } from '@/utils/quotationLines'
 import tmnLetterheadLogo from '@images/quotation/tmn-letterhead-logo.webp'
 import memberCompanyOf from '@images/quotation/member-company-of.webp'
 
@@ -24,11 +26,17 @@ const quotation = computed(() => store.currentItem)
 const signature = computed(() => quotation.value?.approval_signature ?? null)
 const approverTitle = computed(() => signerTitle(quotation.value))
 
+// Printed under "Accepted by:", for the client to sign by hand (2026-11-27).
+const client = computed(() => clientSigner(quotation.value))
+
 onMounted(() => store.fetchById(Number(route.params.id)).catch(() => null))
 onUnmounted(() => store.clearCurrent())
 
-const placement = computed(() => quotation.value?.selections.find(s => s.kind === 'placement'))
-const bonus = computed(() => quotation.value?.selections.find(s => s.kind === 'bonus'))
+// One row per line (2026-11-27): each package, or group of buildings, prints with its
+// own duration, spots, weeks and gross. The discount and nett belong to the side's
+// total, so they print once, beside all of its rows.
+const placementLines = computed(() => linesOf(quotation.value?.selections, 'placement'))
+const bonusLines = computed(() => linesOf(quotation.value?.selections, 'bonus'))
 
 // The template writes money as a left-aligned "IDR" against a right-aligned number,
 // grouped with commas. formatIdr renders "Rp 1.700.000", which is the app's
@@ -46,44 +54,10 @@ const formatDate = (value: string) => {
     : parsed.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-// The template sums both lines' durations. It is a display total, not a campaign
-// length: placement and bonus run concurrently.
-const totalWeeks = computed(() =>
-  (placement.value?.weeks ?? 0) + (bonus.value?.weeks ?? 0))
-
-// The template heads the first column with the package name and fills the cell with
-// a count over a type ("950 / Apartment"). We do not print a screen count -- see
-// QUOTATION_DOCUMENT_ANALYSIS.md §4.2 -- so a building selection reports how many
-// buildings it covers, which is a figure we can stand behind.
-const columnHead = (kind: 'placement' | 'bonus') => {
-  const selection = kind === 'placement' ? placement.value : bonus.value
-  if (!selection)
-    return kind === 'placement' ? 'Placement' : 'Bonus'
-
-  return selection.mode === 'package'
-    ? selection.sales_package_name || 'Package'
-    : (kind === 'placement' ? 'Placement' : 'Bonus')
-}
-
-const countLine = (kind: 'placement' | 'bonus') => {
-  const selection = kind === 'placement' ? placement.value : bonus.value
-  if (!selection || selection.mode === 'package')
-    return ''
-
-  const n = selection.items.length
-
-  return `${n} building${n === 1 ? '' : 's'}`
-}
-
-const typeLine = (kind: 'placement' | 'bonus') => {
-  const selection = kind === 'placement' ? placement.value : bonus.value
-  if (!selection || selection.mode === 'package')
-    return ''
-
-  const types = [...new Set(selection.items.map(i => i.building_type).filter(Boolean))]
-
-  return types.length > 2 ? `${types.slice(0, 2).join(', ')} +${types.length - 2}` : types.join(', ')
-}
+// The longest line (2026-11-27). The template added placement and bonus weeks, but the
+// lines run alongside each other, so with several lines a sum would overstate the
+// campaign.
+const totalWeeks = computed(() => longestWeeks(quotation.value?.selections ?? []))
 
 // Pricing is computed on submit, not on save, so a draft's figures are all zero.
 // Say so loudly rather than let a zero-value quotation look finished.
@@ -253,7 +227,7 @@ const print = () => window.print()
 
       <!-- Placement, its own table with a blue header -->
       <table
-        v-if="placement"
+        v-if="placementLines.length"
         class="qd-lines"
       >
         <colgroup>
@@ -268,7 +242,7 @@ const print = () => window.print()
         </colgroup>
         <thead>
           <tr class="qd-lines__head--placement">
-            <th>{{ columnHead('placement') }}</th>
+            <th>{{ firstColumnHead('placement', placementLines) }}</th>
             <th>TVC Duration</th>
             <th>Spot/Day/Screen</th>
             <th>Campaign Duration (Weeks)</th>
@@ -279,32 +253,47 @@ const print = () => window.print()
           </tr>
         </thead>
         <tbody>
-          <tr>
+          <tr
+            v-for="(line, index) in placementLines"
+            :key="lineKey(line, index)"
+          >
             <td class="qd-c">
-              <div>{{ countLine('placement') }}</div>
-              <div>{{ typeLine('placement') }}</div>
+              <div
+                v-for="text in firstColumnLines(line)"
+                :key="text"
+              >
+                {{ text }}
+              </div>
             </td>
             <td class="qd-c">
-              {{ placement.tvc_duration_seconds }} Secs
+              {{ line.tvc_duration_seconds }} Secs
             </td>
             <td class="qd-c">
-              {{ placement.spots }} Spot
+              {{ line.spots }} Spot
             </td>
             <td class="qd-c">
-              {{ placement.weeks }} Weeks
+              {{ line.weeks }} Weeks
             </td>
             <td class="qd-money">
-              <span>IDR</span><span>{{ amount(placement.gross_price_per_week) }}</span>
+              <span>IDR</span><span>{{ amount(line.gross_price_per_week) }}</span>
             </td>
             <td class="qd-money">
-              <span>IDR</span><span>{{ amount(placement.gross_price) }}</span>
+              <span>IDR</span><span>{{ amount(line.gross_price) }}</span>
             </td>
-            <td class="qd-c">
-              {{ quotation.discount }}%
-            </td>
-            <td class="qd-money">
-              <span>IDR</span><span>{{ amount(quotation.pricing.placement_net) }}</span>
-            </td>
+            <template v-if="index === 0">
+              <td
+                class="qd-c qd-side"
+                :rowspan="placementLines.length"
+              >
+                {{ quotation.discount }}%
+              </td>
+              <td
+                class="qd-money qd-side"
+                :rowspan="placementLines.length"
+              >
+                <span>IDR</span><span>{{ amount(quotation.pricing.placement_net) }}</span>
+              </td>
+            </template>
           </tr>
         </tbody>
       </table>
@@ -321,9 +310,9 @@ const print = () => window.print()
           <col style="inline-size: 8%">
           <col style="inline-size: 16%">
         </colgroup>
-        <thead v-if="bonus">
+        <thead v-if="bonusLines.length">
           <tr class="qd-lines__head--bonus">
-            <th>{{ columnHead('bonus') }}</th>
+            <th>{{ firstColumnHead('bonus', bonusLines) }}</th>
             <th>TVC Duration</th>
             <th>Spot/Day/Screen</th>
             <th>Campaign Duration (Weeks)</th>
@@ -334,32 +323,47 @@ const print = () => window.print()
           </tr>
         </thead>
         <tbody>
-          <tr v-if="bonus">
+          <tr
+            v-for="(line, index) in bonusLines"
+            :key="lineKey(line, index)"
+          >
             <td class="qd-c">
-              <div>{{ countLine('bonus') }}</div>
-              <div>{{ typeLine('bonus') }}</div>
+              <div
+                v-for="text in firstColumnLines(line)"
+                :key="text"
+              >
+                {{ text }}
+              </div>
             </td>
             <td class="qd-c">
-              {{ bonus.tvc_duration_seconds }} Secs
+              {{ line.tvc_duration_seconds }} Secs
             </td>
             <td class="qd-c">
-              {{ bonus.spots }} Spot
+              {{ line.spots }} Spot
             </td>
             <td class="qd-c">
-              {{ bonus.weeks }} Weeks
+              {{ line.weeks }} Weeks
             </td>
             <td class="qd-money">
-              <span>IDR</span><span>{{ amount(bonus.gross_price_per_week) }}</span>
+              <span>IDR</span><span>{{ amount(line.gross_price_per_week) }}</span>
             </td>
             <td class="qd-money">
-              <span>IDR</span><span>{{ amount(bonus.gross_price) }}</span>
+              <span>IDR</span><span>{{ amount(line.gross_price) }}</span>
             </td>
-            <td class="qd-c qd-italic">
-              FREE
-            </td>
-            <td class="qd-c">
-              FREE
-            </td>
+            <template v-if="index === 0">
+              <td
+                class="qd-c qd-italic qd-side"
+                :rowspan="bonusLines.length"
+              >
+                FREE
+              </td>
+              <td
+                class="qd-c qd-side"
+                :rowspan="bonusLines.length"
+              >
+                FREE
+              </td>
+            </template>
           </tr>
           <tr class="qd-total">
             <td
@@ -475,29 +479,50 @@ const print = () => window.print()
           </table>
 
           <!--
-            The approver as they were when they approved (2026-11-12): signature above
-            the line, name and job title below. Empty until approved, and on quotations
-            approved before signatures existed.
+            Two signatures side by side (2026-11-27). Left: the approver as they were
+            when they approved (2026-11-12), signature above the line, name and job
+            title below; empty until approved, and on quotations approved before
+            signatures existed. Right: a blank line for the client to sign the printed
+            copy by hand, with the quotation's Attention To and Job Title below it.
           -->
-          <div class="qd-sign">
-            <div class="qd-strong">
-              Approved by:
-            </div>
-            <div class="qd-sign__space">
-              <img
-                v-if="signature?.has_signature"
-                class="qd-sign__image"
-                :src="approvalSignatureUrl(quotation.id)"
-                alt="Approver signature"
-              >
-            </div>
-            <div class="qd-sign__line" />
-            <template v-if="signature">
+          <div class="qd-signs">
+            <div class="qd-sign">
               <div class="qd-strong">
-                {{ signature.name }}
+                Approved by:
               </div>
-              <div>{{ approverTitle }}</div>
-            </template>
+              <div class="qd-sign__space">
+                <img
+                  v-if="signature?.has_signature"
+                  class="qd-sign__image"
+                  :src="approvalSignatureUrl(quotation.id)"
+                  alt="Approver signature"
+                >
+              </div>
+              <div class="qd-sign__line" />
+              <template v-if="signature">
+                <div class="qd-strong">
+                  {{ signature.name }}
+                </div>
+                <div>{{ approverTitle }}</div>
+              </template>
+            </div>
+
+            <div class="qd-sign">
+              <div class="qd-strong">
+                Accepted by:
+              </div>
+              <div class="qd-sign__space" />
+              <div class="qd-sign__line" />
+              <div
+                v-if="client.name"
+                class="qd-strong"
+              >
+                {{ client.name }}
+              </div>
+              <div v-if="client.title">
+                {{ client.title }}
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -584,6 +609,7 @@ const print = () => window.print()
 .qd-money::after { content: ""; display: block; clear: both; }
 
 .qd-hl { background: #ff0; }
+.qd-side { vertical-align: middle; }
 .qd-total td { font-weight: 700; }
 
 /* Lower half */
@@ -595,12 +621,13 @@ const print = () => window.print()
 .qd-totals td { border: 1px solid #000; padding: 1mm 1.5mm; }
 .qd-totals td:first-child { text-align: end; }
 
-.qd-sign { margin-block-start: 25mm; text-align: center; }
+.qd-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; margin-block-start: 25mm; }
+.qd-sign { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; }
 
 /* The signature sits in the same 12mm the empty line always left, so the page does not grow. */
 .qd-sign__space { display: flex; align-items: flex-end; justify-content: center; block-size: 12mm; }
 .qd-sign__image { display: block; max-block-size: 12mm; max-inline-size: 45mm; object-fit: contain; }
-.qd-sign__line { border-block-end: 1px solid #000; margin-inline: 8mm; margin-block-end: 1mm; }
+.qd-sign__line { border-block-end: 1px solid #000; margin-inline: 4mm; margin-block-end: 1mm; }
 
 @media print {
   /*
@@ -636,7 +663,7 @@ const print = () => window.print()
   .qd-head,
   .qd-parties,
   .qd-totals,
-  .qd-sign { break-inside: avoid; }
+  .qd-signs { break-inside: avoid; }
 
   @page { size: A4 landscape; margin: 12mm; }
 }

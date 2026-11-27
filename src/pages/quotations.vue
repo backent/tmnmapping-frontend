@@ -14,6 +14,14 @@ import {
 } from '@/types/quotation'
 import type { Quotation } from '@/types/quotation'
 import { extractApiError } from '@/utils/apiError'
+import {
+  LIST_VIEW_LABELS,
+  canDeleteQuotation,
+  canEditQuotation,
+  listQueryFor,
+  listViews,
+} from '@/utils/quotationAccess'
+import type { QuotationListView } from '@/utils/quotationAccess'
 import { formatCalendarDate, formatRelativeDay, isPastCalendarDate } from '@/utils/date'
 import { useTableSort } from '@/composables/useTableSort'
 import SortableTh from '@/components/common/SortableTh.vue'
@@ -22,11 +30,14 @@ const router = useRouter()
 const store = useQuotationStore()
 const authStore = useAuthStore()
 
-// Approvers get a second view for their queue. Everyone else only ever sees their
-// own pipeline, which the server enforces regardless of what the client asks for.
+// Approvers get a view for their queue, and quotation admins (admin, sales admin) a
+// view of every quotation, which is where they start. Everyone else only ever sees
+// their own pipeline -- what they own or entered -- which the server enforces
+// regardless of what the client asks for.
 const canApprove = computed(() => authStore.can('quotations.approve'))
+const views = computed(() => listViews(authStore.isQuotationAdmin, canApprove.value))
 
-const view = ref<'mine' | 'queue'>('mine')
+const view = ref<QuotationListView>(views.value[0])
 const statusFilter = ref('')
 const searchQuery = ref('')
 const currentPage = ref(1)
@@ -51,8 +62,9 @@ const totalPages = computed(() => Math.ceil(store.pagination.total / itemsPerPag
  * pending statuses are one tab because what a seller needs to know is whether it is
  * with them or with an approver; the row's chip still says which approver.
  *
- * The counts cover the user's own pipeline, so the tabs belong to "My quotations"
- * only. The approval queue is all pending by definition.
+ * The counts follow the view: the user's own pipeline on "My quotations", every
+ * quotation on "All quotations". The approval queue is all pending by definition, so
+ * it has no tabs.
  */
 const statusTabs = computed(() => [
   { label: 'All', value: '', count: counts.value.all },
@@ -83,9 +95,7 @@ const fetchItems = async () => {
       skip: (currentPage.value - 1) * itemsPerPage.value,
       orderBy: orderBy.value,
       orderDirection: orderDirection.value,
-      status: view.value === 'mine' ? statusFilter.value || undefined : undefined,
-      mine: view.value === 'mine' || undefined,
-      awaiting_me: view.value === 'queue' || undefined,
+      ...listQueryFor(view.value, statusFilter.value),
       search: searchQuery.value.trim() || undefined,
     })
   }
@@ -94,7 +104,7 @@ const fetchItems = async () => {
   }
 }
 
-const fetchCounts = () => store.fetchCounts().catch(() => null)
+const fetchCounts = () => store.fetchCounts({ all: view.value === 'all' || undefined }).catch(() => null)
 
 const handleSort = (column: string) => {
   toggle(column)
@@ -109,6 +119,12 @@ onMounted(async () => {
 watch([view, statusFilter], async () => {
   currentPage.value = 1
   await fetchItems()
+})
+
+// All and My quotations count different pipelines.
+watch(view, (next, previous) => {
+  if (next !== 'queue' && previous !== next)
+    fetchCounts()
 })
 
 const handleSearch = () => {
@@ -135,11 +151,15 @@ const open = (item: Quotation) =>
   router.push({ name: 'quotation-detail', params: { id: String(item.id) } })
 
 // The server enforces both rules; these only avoid offering an action that would be
-// refused. Only the owner edits, and only a draft is deleted -- a returned quotation
-// is on the approval record and is resubmitted, not thrown away.
-const isMine = (item: Quotation) => item.sales_user_id === authStore.currentUser?.id
-const canEdit = (item: Quotation) => item.is_editable && isMine(item)
-const canDelete = (item: Quotation) => item.status === 'draft' && isMine(item)
+// refused. The owner, whoever entered it, or a quotation admin may act; see
+// utils/quotationAccess.
+const viewer = computed(() => ({
+  userId: authStore.currentUser?.id,
+  isQuotationAdmin: authStore.isQuotationAdmin,
+}))
+
+const canEdit = (item: Quotation) => canEditQuotation(item, viewer.value)
+const canDelete = (item: Quotation) => canDeleteQuotation(item, viewer.value)
 
 const confirmDelete = (item: Quotation) => {
   itemToDelete.value = item
@@ -188,25 +208,20 @@ const isExpired = (item: Quotation) => item.status !== 'draft' && isPastCalendar
             .v-btn-toggle .v-btn to a 44px square, which overlaps text labels.
           -->
           <VBtnGroup
-            v-if="canApprove"
+            v-if="views.length > 1"
             divided
             density="compact"
           >
             <VBtn
-              :color="view === 'mine' ? 'primary' : 'default'"
-              :variant="view === 'mine' ? 'tonal' : 'outlined'"
-              @click="view = 'mine'"
+              v-for="option in views"
+              :key="option"
+              :color="view === option ? 'primary' : 'default'"
+              :variant="view === option ? 'tonal' : 'outlined'"
+              @click="view = option"
             >
-              My quotations
-            </VBtn>
-            <VBtn
-              :color="view === 'queue' ? 'primary' : 'default'"
-              :variant="view === 'queue' ? 'tonal' : 'outlined'"
-              @click="view = 'queue'"
-            >
-              Awaiting my approval
+              {{ LIST_VIEW_LABELS[option] }}
               <VChip
-                v-if="counts.awaiting_me"
+                v-if="option === 'queue' && counts.awaiting_me"
                 size="x-small"
                 color="error"
                 variant="flat"
@@ -233,7 +248,7 @@ const isExpired = (item: Quotation) => item.status !== 'draft' && isPastCalendar
         </VCardTitle>
 
         <VTabs
-          v-if="view === 'mine'"
+          v-if="view !== 'queue'"
           v-model="statusFilter"
           class="px-2"
         >

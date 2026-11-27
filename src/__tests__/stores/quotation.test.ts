@@ -95,7 +95,7 @@ describe('useQuotationStore', () => {
 
       const preview = await store.refreshPreview({
         discount: 65,
-        placement: { mode: 'building', building_ids: [1], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90 },
+        placement: [{ mode: 'building', building_ids: [1], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90 }],
       })
 
       expect(preview?.pricing.total_including_tax).toBe(590_520_000)
@@ -107,7 +107,26 @@ describe('useQuotationStore', () => {
       const store = useQuotationStore()
 
       expect(await store.refreshPreview({ discount: 50 })).toBeNull()
+      expect(await store.refreshPreview({ discount: 50, placement: [], bonus: [] })).toBeNull()
       expect(previewPricing).not.toHaveBeenCalled()
+    })
+
+    // A side is a list of lines (2026-11-27); every line goes to the server.
+    it('sends every line of each side', async () => {
+      vi.mocked(previewPricing).mockResolvedValue({
+        data: { pricing: realPricing, approval: {} as any, sections: [] },
+      } as any)
+
+      const store = useQuotationStore()
+
+      const lines = [
+        { mode: 'package' as const, sales_package_id: 1, tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90 },
+        { mode: 'package' as const, sales_package_id: 2, tvc_duration_seconds: 30, weeks: 2, spots: 180, spots_base: 90 },
+      ]
+
+      await store.refreshPreview({ discount: 50, placement: lines, bonus: [] })
+
+      expect(previewPricing).toHaveBeenCalledWith({ discount: 50, placement: lines, bonus: [] })
     })
 
     // A wrong price on screen is worse than no price, so a failure clears the
@@ -121,7 +140,7 @@ describe('useQuotationStore', () => {
 
       await expect(store.refreshPreview({
         discount: 50,
-        placement: { mode: 'building', building_ids: [1], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90 },
+        placement: [{ mode: 'building', building_ids: [1], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90 }],
       })).rejects.toBeDefined()
 
       expect(store.preview).toBeNull()
@@ -187,6 +206,18 @@ describe('useQuotationStore', () => {
 
       expect(store.counts.pending).toBe(5)
       expect(store.counts.all).toBe(11)
+    })
+
+    // A quotation admin's "All quotations" view counts every quotation.
+    it('passes all through for the All quotations view', async () => {
+      vi.mocked(getDashboardCounts).mockResolvedValue({ data: { all: 40 } } as any)
+
+      const store = useQuotationStore()
+
+      await store.fetchCounts({ all: true })
+
+      expect(getDashboardCounts).toHaveBeenCalledWith({ all: true })
+      expect(store.counts.all).toBe(40)
     })
   })
 })
