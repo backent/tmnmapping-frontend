@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_LINES_PER_SIDE,
+  describeDiscounts,
   describeLines,
   describeSelection,
+  discountNumber,
   emptyLineIndex,
+  formatPercent,
+  lineDiscountError,
   lineKey,
   lineName,
   linePayload,
@@ -44,15 +48,15 @@ const stored = (over: Partial<Selection>): Selection => ({
 describe('newLine', () => {
   it('starts an empty building line at the base campaign unit', () => {
     expect(newLine()).toEqual({
-      mode: 'building', building_ids: [], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90,
+      mode: 'building', building_ids: [], tvc_duration_seconds: 15, weeks: 4, spots: 90, spots_base: 90, discount: 0,
     })
   })
 
-  it('repeats the mode and campaign values of the line the seller was on, but not its choice', () => {
-    const from: SelectionPayload = { ...pkg(7, 6), tvc_duration_seconds: 30, spots: 120, spots_base: 60 }
+  it('repeats the mode, campaign values and discount of the line the seller was on, but not its choice', () => {
+    const from: SelectionPayload = { ...pkg(7, 6), tvc_duration_seconds: 30, spots: 120, spots_base: 60, discount: 35 }
 
     expect(newLine(from)).toEqual({
-      mode: 'package', tvc_duration_seconds: 30, weeks: 6, spots: 120, spots_base: 60,
+      mode: 'package', tvc_duration_seconds: 30, weeks: 6, spots: 120, spots_base: 60, discount: 35,
     })
   })
 })
@@ -70,6 +74,13 @@ describe('linePayload and sidePayload', () => {
 
   it('coerces an emptied campaign field so the server can decode it', () => {
     expect(linePayload({ ...pkg(1), weeks: '' as any })?.weeks).toBe(0)
+  })
+
+  // Every line sends its own discount (2026-11-30); an emptied field is 0, not "".
+  it('sends the line discount as a number', () => {
+    expect(linePayload({ ...pkg(1), discount: 42.5 })?.discount).toBe(42.5)
+    expect(linePayload({ ...pkg(1), discount: '' as any })?.discount).toBe(0)
+    expect(linePayload(pkg(1))?.discount).toBe(0)
   })
 
   it('sends every chosen line in order and leaves the empty ones out', () => {
@@ -149,4 +160,34 @@ describe('lineKey', () => {
 
 it('matches the server cap', () => {
   expect(MAX_LINES_PER_SIDE).toBe(20)
+})
+
+// A discount on every Placement line (2026-11-30).
+describe('line discounts', () => {
+  it('reads a discount the server would take', () => {
+    expect(lineDiscountError(0)).toBe('')
+    expect(lineDiscountError(100)).toBe('')
+    expect(lineDiscountError(12.5)).toBe('')
+    expect(lineDiscountError('')).not.toBe('')
+    expect(lineDiscountError(-1)).not.toBe('')
+    expect(lineDiscountError(100.01)).not.toBe('')
+    expect(lineDiscountError(undefined)).not.toBe('')
+  })
+
+  it('turns an emptied field into 0', () => {
+    expect(discountNumber('')).toBe(0)
+    expect(discountNumber(undefined)).toBe(0)
+    expect(discountNumber('20')).toBe(20)
+  })
+
+  it('prints a percentage without trailing zeros', () => {
+    expect(formatPercent(20)).toBe('20%')
+    expect(formatPercent(82.857142)).toBe('82.86%')
+  })
+
+  it('names one shared discount, or the range when the lines differ', () => {
+    expect(describeDiscounts([stored({ discount: 20 }), stored({ discount: 20 })])).toBe('20%')
+    expect(describeDiscounts([stored({ discount: 80 }), stored({ discount: 20 })])).toBe('20–80%')
+    expect(describeDiscounts([stored({})])).toBe('')
+  })
 })

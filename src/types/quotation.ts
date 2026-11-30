@@ -34,6 +34,12 @@ export interface SelectionPayload {
 
   /** The base the spots are counted on: 60 or 90 (2026-11-15). */
   spots_base: number
+
+  /**
+   * The line's own discount in percent (2026-11-30). A Placement line only: a Bonus
+   * line is always free and the server ignores what it sends.
+   */
+  discount?: number
 }
 
 export interface QuotationPayload {
@@ -46,6 +52,11 @@ export interface QuotationPayload {
   contact_email: string
   campaign_year?: number
   valid_until?: string
+
+  /**
+   * Only the discount for a line that sends none (2026-11-30): every line carries its
+   * own. The quotation's stored discount is worked out by the server from the lines.
+   */
   discount: number
   tax_rate?: number
 
@@ -84,6 +95,14 @@ export interface Selection {
   spots_multiplier: number
   gross_price_per_week: number
   gross_price: number
+
+  /**
+   * The line's own discount in percent and what it comes to (2026-11-30). A Bonus line
+   * reads 100%, nett 0: it is free. Absent from older backends.
+   */
+  discount?: number
+  discount_amount?: number
+  net_price?: number
   traffic: number
   impressions: number
   screen_count: number
@@ -100,8 +119,9 @@ export interface Pricing {
   total_net: number
 
   /**
-   * Includes the value of the free bonus, so it reads higher than the customer
-   * discount. Analytics only — it never decides the approver.
+   * The whole deal's discount, the free bonus included: (total gross − total nett) /
+   * total gross. Since 2026-11-30 this is what decides the approver, to two decimals;
+   * it was analytics only while one customer discount routed.
    */
   effective_discount_amount: number
   effective_discount_rate: number
@@ -112,6 +132,12 @@ export interface Pricing {
 /** Who would approve at the current discount, shown before anything is submitted. */
 export interface ApprovalHint {
   band: string
+
+  /**
+   * The discount the band was read from: the whole deal's, bonus included, to two
+   * decimals (2026-11-30). Absent on hints built from a status, and from older backends.
+   */
+  discount?: number
   approver_role: string
   approver_name: string
   resolvable: boolean
@@ -289,6 +315,9 @@ export function selectionPayloadFrom(selection: Selection): SelectionPayload {
     weeks: selection.weeks,
     spots: selection.spots,
     spots_base: editableSpotsBase(selection.spots, selection.spots_base),
+
+    // A Placement line keeps its own discount (2026-11-30); a Bonus line is free.
+    ...(selection.kind === 'placement' ? { discount: selection.discount ?? 0 } : {}),
   }
 }
 

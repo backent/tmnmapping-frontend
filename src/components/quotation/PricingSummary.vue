@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { APPROVER_ROLE_LABELS, approvalBandFor, formatIdr } from '@/types/quotation'
 import { formatVatPercent } from '@/utils/vat'
-import { describeLines, describeSelection, lineKey, linesOf } from '@/utils/quotationLines'
+import { describeDiscounts, describeLines, describeSelection, formatPercent, lineKey, linesOf } from '@/utils/quotationLines'
 import type { ApprovalHint, Pricing, Selection } from '@/types/quotation'
 
 /**
  * The pricing ledger beside the wizard and the detail page.
  *
  * The figure the customer pays leads, then the lines that make it up, grouped so it
- * is clear the discount applies to Placement only and Bonus is free. The approval
+ * is clear each Placement line carries its own discount (2026-11-30) and Bonus is
+ * free. The discount that decides the approver is the whole deal's. The approval
  * block names the band and its range in words, so the colour is never the only
  * signal.
  *
@@ -17,6 +18,8 @@ import type { ApprovalHint, Pricing, Selection } from '@/types/quotation'
  */
 const props = withDefaults(defineProps<{
   pricing: Pricing | null
+
+  /** The quotation's discount: the one it is approved on, for lines that carry none. */
   discount: number
   taxRate: number
   approval: ApprovalHint | null
@@ -42,6 +45,11 @@ const bonusLines = computed(() => linesOf(props.sections, 'bonus'))
 
 const describe = (kind: 'placement' | 'bonus') =>
   describeLines(kind === 'placement' ? placementLines.value : bonusLines.value)
+
+// "Discount 20%" when the placement lines share one, "Discount 20–80%" when they differ.
+// Lines from an older backend carry none, so the quotation's discount stands in.
+const placementDiscountLabel = computed(() =>
+  `Discount ${describeDiscounts(placementLines.value) || formatPercent(props.discount)}`)
 
 const hasBonus = computed(() =>
   !!props.pricing?.bonus_gross || props.sections.some(s => s.kind === 'bonus'))
@@ -111,7 +119,9 @@ const hasBonus = computed(() =>
             :key="lineKey(line, index)"
             class="pricing-line pricing-line--sub"
           >
-            <span class="text-truncate">{{ index + 1 }} · {{ describeSelection(line) }} · {{ line.weeks }} wk</span>
+            <span class="text-truncate">
+              {{ index + 1 }} · {{ describeSelection(line) }} · {{ line.weeks }} wk<template v-if="line.discount !== undefined"> · {{ formatPercent(line.discount) }}</template>
+            </span>
             <span>{{ formatIdr(line.gross_price) }}</span>
           </div>
         </template>
@@ -120,7 +130,7 @@ const hasBonus = computed(() =>
           <span>{{ formatIdr(pricing.placement_gross) }}</span>
         </div>
         <div class="pricing-line">
-          <span>Discount {{ discount }}%</span>
+          <span>{{ placementDiscountLabel }}</span>
           <span class="text-error">− {{ formatIdr(pricing.placement_discount_amount) }}</span>
         </div>
         <div class="pricing-line font-weight-medium">
@@ -134,7 +144,7 @@ const hasBonus = computed(() =>
         <VCardText class="py-3">
           <!--
             Bonus is always free. It still counts toward gross, which is what
-            pushes the effective rate above the customer discount.
+            pushes the discount for approval above the lines' own.
           -->
           <div class="pricing-group-head">
             Bonus
@@ -182,9 +192,9 @@ const hasBonus = computed(() =>
           <span>VAT {{ formatVatPercent(taxRate) }}% of nett</span>
           <span>{{ formatIdr(pricing.tax) }}</span>
         </div>
-        <div class="pricing-line text-disabled">
+        <div class="pricing-line font-weight-medium">
           <span>
-            Effective discount
+            Discount for approval
             <VIcon
               icon="ri-information-line"
               size="14"
@@ -194,8 +204,9 @@ const hasBonus = computed(() =>
               location="top"
               max-width="280"
             >
-              Includes the value of the free bonus, so it reads higher than the
-              customer discount. Analytics only — it does not decide the approver.
+              (Total gross − total nett) ÷ total gross. It includes the value of the
+              free bonus, so it reads higher than the lines' own discounts, and it is
+              the figure that decides the approver.
             </VTooltip>
           </span>
           <span>{{ pricing.effective_discount_rate.toFixed(2) }}%</span>

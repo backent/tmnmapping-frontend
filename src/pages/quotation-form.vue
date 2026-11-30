@@ -68,6 +68,8 @@ import {
   MAX_LINES_PER_SIDE,
   SIDE_LABELS,
   emptyLineIndex,
+  formatPercent,
+  lineDiscountError,
   lineName,
   newLine,
   sidePayload,
@@ -267,26 +269,6 @@ watch(() => form.value.tax_rate, rate => {
     vatPercent.value = vatRateToPercent(rate)
 })
 
-/**
- * The discount as a number the API can decode. An emptied field holds "" (Vue's
- * v-model.number keeps unparseable input as a string), and "" into a Go float64 is a
- * 500. With the slider gone the text field is the only control, so this matters more.
- */
-const discountNumber = (): number => {
-  const value = Number(form.value.discount)
-
-  return Number.isFinite(value) ? value : 0
-}
-
-const discountError = computed(() => {
-  const raw = String(form.value.discount ?? '').trim()
-  const value = Number(raw)
-
-  return raw === '' || !Number.isFinite(value) || value < 0 || value > 100
-    ? 'Customer discount must be between 0 and 100%'
-    : ''
-})
-
 const vatError = computed(() => (vatPercentToRate(vatPercent.value) === null
   ? 'VAT must be more than 0% and at most 100%'
   : ''))
@@ -304,8 +286,17 @@ const validUntilError = computed(() => {
 
 const yearOptions = computed(() => campaignYearOptions(new Date().getFullYear(), form.value.campaign_year))
 
-// Where the discount sits on the 0-100 meter, kept inside the bar while typing.
-const meterPosition = computed(() => Math.min(Math.max(discountNumber(), 0), 100))
+// Every Placement line has its own discount (2026-11-30), and the quotation is approved
+// on the whole deal's: (total gross − total nett) / total gross, the free bonus
+// included. Only the server works it out, from the preview; until it answers, the
+// stored figure of an edited quotation stands in.
+const approvalDiscount = computed(() =>
+  store.preview?.approval?.discount
+  ?? store.preview?.pricing?.effective_discount_rate
+  ?? (isEdit.value ? store.currentItem?.discount ?? 0 : 0))
+
+// Where that discount sits on the 0-100 meter.
+const meterPosition = computed(() => Math.min(Math.max(approvalDiscount.value, 0), 100))
 
 const durationOptions = TVC_DURATION_OPTIONS.map(value => ({ title: durationLabel(value), value }))
 
@@ -339,6 +330,9 @@ const placement = ref<SelectionPayload[]>([newLine()])
 const wantsBonus = ref(false)
 
 const bonus = ref<SelectionPayload[]>([newLine()])
+
+// A Placement line whose discount the server would refuse, which also stops a save.
+const lineDiscountsInvalid = computed(() => placement.value.some(line => lineDiscountError(line.discount) !== ''))
 
 const priceableBuildings = ref<PriceableBuilding[]>([])
 const buildingSearch = ref('')
@@ -608,7 +602,10 @@ const selectionLabel = (selection: SelectionPayload) => {
  * Bonus was previously unchecked entirely, so an empty bonus duration only failed at
  * save — as a 500.
  */
-const campaignError = (selection: SelectionPayload, label: string): string => {
+const campaignError = (selection: SelectionPayload, label: string, kind: SelectionKind): string => {
+  if (kind === 'placement' && lineDiscountError(selection.discount))
+    return `${label}: discount must be between 0 and 100%`
+
   if (toCampaignNumber(selection.weeks) < 1)
     return `${label}: campaign duration must be at least one week`
 
@@ -631,7 +628,8 @@ const refreshPreview = () => {
   previewTimeout = setTimeout(async () => {
     try {
       await store.refreshPreview({
-        discount: discountNumber(),
+        // Every line sends its own discount; this is only what a line without one takes.
+        discount: 0,
         tax_rate: form.value.tax_rate,
 
         // The owner's role picks the approval track (2026-11-15); ignored by the
@@ -648,7 +646,7 @@ const refreshPreview = () => {
   }, 300)
 }
 
-watch([placement, bonus, wantsBonus, () => form.value.discount, () => form.value.tax_rate, assignmentOwnerId],
+watch([placement, bonus, wantsBonus, () => form.value.tax_rate, assignmentOwnerId],
   refreshPreview, { deep: true })
 
 const loadReferenceData = async () => {
@@ -730,12 +728,14 @@ const sideError = (kind: SelectionKind): string => {
 const campaignRows = computed(() => [
   ...placement.value.map((model, index) => ({
     key: `placement-${index}`,
+    kind: 'placement' as SelectionKind,
     label: lineName('placement', index, placement.value.length),
     model,
   })),
   ...(wantsBonus.value
     ? bonus.value.map((model, index) => ({
       key: `bonus-${index}`,
+      kind: 'bonus' as SelectionKind,
       label: lineName('bonus', index, bonus.value.length),
       model,
     }))
@@ -757,9 +757,9 @@ const errorForStep = (index: number): string => {
     case STEP.bonus:
       return wantsBonus.value ? sideError('bonus') : ''
     case STEP.campaign:
-      return campaignRows.value.map(row => campaignError(row.model, row.label)).find(Boolean) ?? ''
+      return campaignRows.value.map(row => campaignError(row.model, row.label, row.kind)).find(Boolean) ?? ''
     case STEP.terms:
-      return discountError.value || vatError.value || validUntilError.value || paymentTermsError.value
+      return vatError.value || validUntilError.value || paymentTermsError.value
     default:
       return ''
   }
@@ -798,7 +798,7 @@ const previous = () => {
 // A draft can be saved from any step once it has a customer and a brand, which is
 // all the server requires of one; the rest is checked on submit.
 const canSaveDraft = computed(() =>
-  !!form.value.customer_id && !!form.value.brand_id && !discountError.value && !vatError.value)
+  !!form.value.customer_id && !!form.value.brand_id && !lineDiscountsInvalid.value && !vatError.value)
 
 const save = async (thenSubmit: boolean) => {
   errorMessage.value = ''
@@ -826,7 +826,10 @@ const save = async (thenSubmit: boolean) => {
       ...form.value,
       valid_until: form.value.valid_until || undefined,
       payment_terms: normalizePaymentTerms(form.value.payment_terms),
-      discount: discountNumber(),
+
+      // Every line sends its own discount (2026-11-30); the server works the
+      // quotation's out from them.
+      discount: 0,
       customer_id: customerId,
       brand_id: brandId,
       placement: sidePayload(placement.value),
@@ -877,8 +880,11 @@ const customerTitle = computed(() => customerOptions.value.find(c => c.value ===
 const brandTitle = computed(() => brandOptions.value.find(b => b.value === form.value.brand_id)?.title ?? '—')
 const ownerTitle = computed(() => ownerOptions.value.find(o => o.value === salesOwnerId.value)?.title ?? '—')
 
-const campaignLine = (selection: SelectionPayload) =>
-  `${durationLabel(selection.tvc_duration_seconds)} · ${spotsLabel(selection.spots, selection.spots_base)} · ${selection.weeks} wk`
+const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
+  const discount = kind === 'placement' ? `${formatPercent(Number(selection.discount) || 0)} discount` : 'free'
+
+  return `${durationLabel(selection.tvc_duration_seconds)} · ${spotsLabel(selection.spots, selection.spots_base)} · ${selection.weeks} wk · ${discount}`
+}
 </script>
 
 <template>
@@ -1447,7 +1453,7 @@ const campaignLine = (selection: SelectionPayload) =>
                 <VRow>
                   <VCol
                     cols="12"
-                    md="4"
+                    md="3"
                   >
                     <!--
                       A dropdown, not a number field: the rate card sells 15-second
@@ -1462,7 +1468,7 @@ const campaignLine = (selection: SelectionPayload) =>
                   </VCol>
                   <VCol
                     cols="12"
-                    md="4"
+                    md="3"
                   >
                     <VTextField
                       v-model.number="row.model.weeks"
@@ -1476,7 +1482,7 @@ const campaignLine = (selection: SelectionPayload) =>
                   </VCol>
                   <VCol
                     cols="12"
-                    md="4"
+                    md="3"
                   >
                     <VSelect
                       :model-value="spotsValue(row.model)"
@@ -1485,6 +1491,35 @@ const campaignLine = (selection: SelectionPayload) =>
                       hint="60 and 90 spots both cost the base rate; more is a multiple of the base you pick."
                       persistent-hint
                       @update:model-value="setSpots(row.model, $event)"
+                    />
+                  </VCol>
+                  <VCol
+                    cols="12"
+                    md="3"
+                  >
+                    <!--
+                      Every Placement line has its own discount (2026-11-30). A Bonus
+                      line is always free, so it has none to set.
+                    -->
+                    <VTextField
+                      v-if="row.kind === 'placement'"
+                      v-model.number="row.model.discount"
+                      label="Discount (%)"
+                      type="number"
+                      min="0"
+                      max="100"
+                      suffix="%"
+                      :error-messages="lineDiscountError(row.model.discount)"
+                      hint="On this line's gross."
+                      persistent-hint
+                    />
+                    <VTextField
+                      v-else
+                      model-value="Free"
+                      label="Discount"
+                      readonly
+                      hint="Bonus is always free."
+                      persistent-hint
                     />
                   </VCol>
                 </VRow>
@@ -1518,17 +1553,26 @@ const campaignLine = (selection: SelectionPayload) =>
 
             <!-- 5. Terms -->
             <div v-else-if="step === STEP.terms">
-              <VTextField
-                v-model.number="form.discount"
-                label="Customer discount (%)"
-                type="number"
-                min="0"
-                max="100"
-                suffix="%"
-                :error-messages="discountError"
-                hint="Applies to Placement only. This is the figure that decides who approves — not the effective discount."
-                persistent-hint
-              />
+              <!--
+                Each Placement line's discount is set on the Campaign step (2026-11-30).
+                What decides the approver is the whole deal's discount, the free bonus
+                included, which only the server works out.
+              -->
+              <div class="d-flex align-center flex-wrap gap-2">
+                <span class="text-body-2 text-disabled">Discount for approval</span>
+                <span class="text-h6">{{ formatPercent(approvalDiscount) }}</span>
+                <VBtn
+                  size="small"
+                  variant="text"
+                  @click="goTo(STEP.campaign)"
+                >
+                  Edit line discounts
+                </VBtn>
+              </div>
+              <div class="text-caption text-disabled">
+                (Total gross − total nett) ÷ total gross, the free bonus included. Each
+                placement line's discount is set on the Campaign step.
+              </div>
 
               <!--
                 Where the discount sits against the approval bands, so the seller sees
@@ -1812,7 +1856,7 @@ const campaignLine = (selection: SelectionPayload) =>
                     :key="row.key"
                     class="text-body-2"
                   >
-                    {{ row.label }}: {{ campaignLine(row.model) }}
+                    {{ row.label }}: {{ campaignLine(row.model, row.kind) }}
                   </div>
                 </div>
 
@@ -1828,7 +1872,7 @@ const campaignLine = (selection: SelectionPayload) =>
                     </VBtn>
                   </div>
                   <div class="text-body-2 font-weight-medium">
-                    {{ form.discount }}% discount · VAT {{ vatPercent }}%
+                    {{ formatPercent(approvalDiscount) }} discount for approval · VAT {{ vatPercent }}%
                   </div>
                   <div class="text-caption text-disabled">
                     Valid until {{ formatCalendarDate(form.valid_until) }} · Campaign {{ form.campaign_year }}
@@ -1922,7 +1966,7 @@ const campaignLine = (selection: SelectionPayload) =>
       >
         <PricingSummary
           :pricing="store.preview?.pricing ?? null"
-          :discount="form.discount"
+          :discount="approvalDiscount"
           :tax-rate="form.tax_rate"
           :approval="store.preview?.approval ?? null"
           :sections="store.preview?.sections ?? []"
@@ -1965,7 +2009,7 @@ const campaignLine = (selection: SelectionPayload) =>
       <VBottomSheet v-model="pricingSheet">
         <PricingSummary
           :pricing="store.preview?.pricing ?? null"
-          :discount="form.discount"
+          :discount="approvalDiscount"
           :tax-rate="form.tax_rate"
           :approval="store.preview?.approval ?? null"
           :sections="store.preview?.sections ?? []"

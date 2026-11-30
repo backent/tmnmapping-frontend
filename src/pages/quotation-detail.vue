@@ -9,7 +9,7 @@ import { approvalTrack, latestEvent } from '@/utils/quotationDetail'
 import { isCustomPaymentTerms, paymentTermLines } from '@/utils/paymentTerms'
 import type { TrackState } from '@/utils/quotationDetail'
 import { canDeleteQuotation, canEditQuotation } from '@/utils/quotationAccess'
-import { describeSelection, lineKey, lineName, linesOf, storedSide } from '@/utils/quotationLines'
+import { describeDiscounts, describeSelection, formatPercent, lineKey, lineName, linesOf, storedSide } from '@/utils/quotationLines'
 import {
   APPROVER_ROLE_LABELS,
   QUOTATION_STATUS_COLORS,
@@ -458,9 +458,14 @@ const trackColor: Record<TrackState, string | undefined> = {
         >
           <div class="decision-grid">
             <div class="decision-kpi">
-              <span class="text-caption text-disabled">Customer discount</span>
+              <!--
+                The figure the approval rests on: since 2026-11-30 the whole deal's
+                discount, the free bonus included. Older quotations show the one
+                customer discount they were routed on.
+              -->
+              <span class="text-caption text-disabled">Discount for approval</span>
               <span class="text-h6 d-flex align-center gap-2">
-                {{ quotation.discount }}%
+                {{ formatPercent(quotation.discount) }}
                 <VIcon
                   icon="ri-circle-fill"
                   size="10"
@@ -470,9 +475,9 @@ const trackColor: Record<TrackState, string | undefined> = {
               <span class="text-caption text-disabled">{{ band ? `${band.label}, ${band.range}` : '' }}</span>
             </div>
             <div class="decision-kpi">
-              <span class="text-caption text-disabled">Effective discount</span>
-              <span class="text-h6">{{ pricing.effective_discount_rate.toFixed(2) }}%</span>
-              <span class="text-caption text-disabled">includes the free bonus</span>
+              <span class="text-caption text-disabled">Placement line discounts</span>
+              <span class="text-h6">{{ describeDiscounts(linesOf(quotation.selections, 'placement')) || '—' }}</span>
+              <span class="text-caption text-disabled">the approval figure includes the free bonus</span>
             </div>
             <div class="decision-kpi">
               <span class="text-caption text-disabled">Total nett</span>
@@ -591,6 +596,12 @@ const trackColor: Record<TrackState, string | undefined> = {
                         <th class="text-uppercase text-end">
                           Gross
                         </th>
+                        <th class="text-uppercase text-end">
+                          Discount
+                        </th>
+                        <th class="text-uppercase text-end">
+                          Nett
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -620,19 +631,37 @@ const trackColor: Record<TrackState, string | undefined> = {
                         <td class="text-end text-no-wrap">
                           {{ formatIdr(section.gross_price_per_week) }}
                         </td>
-                        <td class="text-end font-weight-medium text-no-wrap">
+                        <td class="text-end text-no-wrap">
                           {{ formatIdr(section.gross_price) }}
-                          <div
+                        </td>
+                        <!-- Each placement line's own discount (2026-11-30); bonus is free. -->
+                        <td class="text-end text-no-wrap">
+                          <span
                             v-if="section.kind === 'bonus'"
-                            class="text-caption text-success"
-                          >
-                            free
-                          </div>
+                            class="text-success"
+                          >free</span>
+                          <template v-else-if="section.discount !== undefined">
+                            {{ formatPercent(section.discount) }}
+                          </template>
+                          <template v-else>
+                            —
+                          </template>
+                        </td>
+                        <td class="text-end font-weight-medium text-no-wrap">
+                          <template v-if="section.kind === 'bonus'">
+                            {{ formatIdr(0) }}
+                          </template>
+                          <template v-else-if="section.net_price !== undefined">
+                            {{ formatIdr(section.net_price) }}
+                          </template>
+                          <template v-else>
+                            —
+                          </template>
                         </td>
                       </tr>
                       <tr v-if="!quotation.selections.length">
                         <td
-                          colspan="7"
+                          colspan="9"
                           class="text-center text-disabled py-6"
                         >
                           Nothing selected yet.
@@ -829,8 +858,8 @@ const trackColor: Record<TrackState, string | undefined> = {
       <VCard v-if="quotation">
         <VCardTitle>Approve {{ quotation.quote_number }}?</VCardTitle>
         <VCardText>
-          {{ quotation.customer_name }} · {{ quotation.brand_name }} at a
-          {{ quotation.discount }}% discount, {{ pricing ? formatIdr(pricing.total_including_tax) : '' }}
+          {{ quotation.customer_name }} · {{ quotation.brand_name }} at
+          {{ formatPercent(quotation.discount) }} discount for approval, {{ pricing ? formatIdr(pricing.total_including_tax) : '' }}
           including VAT. The sales owner can then send it to the customer.
         </VCardText>
         <VCardActions class="justify-end">
