@@ -61,6 +61,9 @@ describe('selectionPayloadFrom', () => {
     spots_multiplier: 4,
     gross_price_per_week: 6_400_000,
     gross_price: 25_600_000,
+    discount: 20,
+    discount_amount: 5_120_000,
+    net_price: 20_480_000,
     traffic: 0,
     impressions: 0,
     screen_count: 2,
@@ -70,7 +73,8 @@ describe('selectionPayloadFrom', () => {
     ],
   }
 
-  // The payload carries what was chosen and never a price: the server prices it.
+  // The payload carries what was chosen and never a price: the server prices it. The
+  // placement line's own discount is a choice, so it is kept (2026-11-30).
   it('keeps the choice and drops every figure', () => {
     expect(selectionPayloadFrom(stored)).toEqual({
       mode: 'building',
@@ -80,7 +84,18 @@ describe('selectionPayloadFrom', () => {
       weeks: 4,
       spots: 360,
       spots_base: 90,
+      discount: 20,
     })
+  })
+
+  // A bonus line is free; the 100% the server stores for it is not sent back.
+  it('sends no discount for a bonus line', () => {
+    expect(selectionPayloadFrom({ ...stored, kind: 'bonus', discount: 100 })).not.toHaveProperty('discount')
+  })
+
+  // A line stored before 2026-11-30 from an older backend carries none: 0%.
+  it('reads a missing placement discount as none', () => {
+    expect(selectionPayloadFrom({ ...stored, discount: undefined }).discount).toBe(0)
   })
 
   // A selection priced before 2026-11-15 carries the old 180 base; editing it starts

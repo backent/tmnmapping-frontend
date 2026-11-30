@@ -3,8 +3,10 @@
  *
  * Each side, Placement and Bonus, is a list of lines. A line is one package, or a group
  * of buildings, with its own TVC duration, spots and weeks. The server prices each line
- * on its own values and adds a side up; the customer discount applies to the Placement
- * total. Before this, a side held exactly one selection.
+ * on its own values and adds a side up. Before this, a side held exactly one selection.
+ *
+ * Since 2026-11-30 every Placement line also carries its own discount, and the
+ * quotation is approved on the whole deal's discount, the free Bonus included.
  */
 import { selectionPayloadFrom } from '@/types/quotation'
 import type { Selection, SelectionKind, SelectionPayload } from '@/types/quotation'
@@ -31,6 +33,7 @@ export function newLine(from?: SelectionPayload): SelectionPayload {
     weeks: source.weeks,
     spots: source.spots,
     spots_base: source.spots_base,
+    discount: from?.discount ?? 0,
   }
 
   return mode === 'package'
@@ -51,12 +54,53 @@ export function linePayload(line: SelectionPayload): SelectionPayload | null {
     tvc_duration_seconds: toCampaignNumber(line.tvc_duration_seconds),
     spots: toCampaignNumber(line.spots),
     spots_base: toCampaignNumber(line.spots_base),
+    discount: discountNumber(line.discount),
   }
 
   if (campaign.mode === 'package')
     return campaign.sales_package_id ? { ...campaign, building_ids: undefined } : null
 
   return campaign.building_ids?.length ? { ...campaign, sales_package_id: undefined } : null
+}
+
+/**
+ * A discount as a number the API can decode. An emptied field holds "" (Vue's
+ * v-model.number keeps unparseable input as a string), and "" into a Go float is a 500.
+ */
+export function discountNumber(value: unknown): number {
+  const number = Number(value)
+
+  return value !== '' && Number.isFinite(number) ? number : 0
+}
+
+/** What is wrong with a line's discount, or '' when it is a percentage the server takes. */
+export function lineDiscountError(value: unknown): string {
+  const raw = String(value ?? '').trim()
+  const number = Number(raw)
+
+  return raw === '' || !Number.isFinite(number) || number < 0 || number > 100
+    ? 'Discount must be between 0 and 100%'
+    : ''
+}
+
+/** A percentage as the pages print it: "20%", "12.5%". */
+export function formatPercent(value: number): string {
+  return `${Number((value ?? 0).toFixed(2))}%`
+}
+
+/**
+ * The discount a side's lines carry, in a few words: "20%" when they share one,
+ * "20–80%" when they differ (2026-11-30). Empty for lines from an older backend.
+ */
+export function describeDiscounts(lines: Pick<Selection, 'discount'>[]): string {
+  const discounts = lines.map(line => line.discount).filter((d): d is number => typeof d === 'number')
+  if (!discounts.length)
+    return ''
+
+  const low = Math.min(...discounts)
+  const high = Math.max(...discounts)
+
+  return low === high ? formatPercent(low) : `${Number(low.toFixed(2))}–${formatPercent(high)}`
 }
 
 /** A side as the API should receive it. A line with nothing chosen yet is left out. */

@@ -12,7 +12,7 @@ import { paymentTermLines } from '@/utils/paymentTerms'
 import { approvalSignatureUrl } from '@/http/signature'
 import { approverSigner, clientSigner } from '@/utils/approvalSignature'
 import { firstColumnHead, firstColumnLines } from '@/utils/quotationDocumentLines'
-import { lineKey, linesOf, longestWeeks } from '@/utils/quotationLines'
+import { formatPercent, lineKey, linesOf, longestWeeks } from '@/utils/quotationLines'
 import tmnLetterheadLogo from '@images/quotation/tmn-letterhead-logo.webp'
 import memberCompanyOf from '@images/quotation/member-company-of.webp'
 
@@ -34,8 +34,8 @@ onMounted(() => store.fetchById(Number(route.params.id)).catch(() => null))
 onUnmounted(() => store.clearCurrent())
 
 // One row per line (2026-11-27): each package, or group of buildings, prints with its
-// own duration, spots, weeks and gross. The discount and nett belong to the side's
-// total, so they print once, beside all of its rows.
+// own duration, spots, weeks and gross. Since 2026-11-30 a Placement row prints its own
+// discount and nett too; the Bonus rows share one FREE beside them all.
 const placementLines = computed(() => linesOf(quotation.value?.selections, 'placement'))
 const bonusLines = computed(() => linesOf(quotation.value?.selections, 'bonus'))
 
@@ -281,20 +281,13 @@ const print = () => window.print()
             <td class="qd-money">
               <span>IDR</span><span>{{ amount(line.gross_price) }}</span>
             </td>
-            <template v-if="index === 0">
-              <td
-                class="qd-c qd-side"
-                :rowspan="placementLines.length"
-              >
-                {{ quotation.discount }}%
-              </td>
-              <td
-                class="qd-money qd-side"
-                :rowspan="placementLines.length"
-              >
-                <span>IDR</span><span>{{ amount(quotation.pricing.placement_net) }}</span>
-              </td>
-            </template>
+            <!-- The line's own discount and nett; an older backend sends neither. -->
+            <td class="qd-c">
+              {{ formatPercent(line.discount ?? quotation.discount) }}
+            </td>
+            <td class="qd-money">
+              <span>IDR</span><span>{{ amount(line.net_price ?? quotation.pricing.placement_net) }}</span>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -380,7 +373,15 @@ const print = () => window.print()
             <td class="qd-money qd-strong">
               <span>IDR</span><span>{{ amount(quotation.pricing.total_gross) }}</span>
             </td>
-            <td />
+            <!--
+              The whole deal's discount, the free bonus included: the template's
+              "Total Discount", and since 2026-11-30 the figure approval rests on.
+            -->
+            <td class="qd-c qd-strong">
+              <template v-if="quotation.pricing.total_gross > 0">
+                {{ formatPercent(quotation.pricing.effective_discount_rate) }}
+              </template>
+            </td>
             <td class="qd-money qd-strong">
               <span>IDR</span><span>{{ amount(quotation.pricing.total_net) }}</span>
             </td>
