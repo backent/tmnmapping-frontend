@@ -144,9 +144,10 @@ const form = ref({
 })
 
 /**
- * Terms of payment start from the brand's (2026-11-27; the customer's at first): its
- * own, or the standard wording when it has none. The seller may change them for this
- * one quotation.
+ * Terms of payment come from the brand's (2026-11-27; the customer's at first): its
+ * own, or the standard wording when it has none. Read-only in the form since
+ * 2026-12-01: to change them, edit the brand. A saved draft whose terms differ from
+ * its brand's keeps them, with "Use the brand's terms" to replace them.
  *
  * brandTerms is what the chosen brand has; prefilledTerms is what was last put in the
  * field automatically. Choosing another brand replaces the field only while it still
@@ -207,16 +208,18 @@ const paymentTermsCustom = computed(() => !sameTerms(form.value.payment_terms, b
 
 const paymentTermsSource = computed(() => {
   if (!form.value.brand_id)
-    return 'Choose a brand first: a new quotation starts from that brand\'s terms.'
+    return 'Choose a brand first: the terms come from that brand.'
+  if (paymentTermsCustom.value)
+    return `Saved earlier and different from ${brandTermsName.value || 'this brand'}'s terms. Use the brand's terms to replace them.`
   if (brandHasOwnTerms.value)
-    return `Starts from the terms set on ${brandTermsName.value || 'this brand'}. Changes here apply to this quotation only.`
+    return `Taken from the terms set on ${brandTermsName.value || 'this brand'}. To change them, edit the brand.`
 
-  return `${brandTermsName.value || 'This brand'} has no terms of its own, so this is the standard wording. Changes here apply to this quotation only.`
+  return `${brandTermsName.value || 'This brand'} has no terms of its own, so this is the standard wording. To change them, edit the brand.`
 })
 
 const paymentTermsError = computed(() => {
   if (!normalizePaymentTerms(form.value.payment_terms))
-    return 'Enter at least one payment term, or reset to the brand\'s terms'
+    return 'No payment terms. Use the brand\'s terms'
   if (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH)
     return `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
 
@@ -1727,22 +1730,13 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                     label="Terms of payment"
                     rows="2"
                     auto-grow
-                    :counter="PAYMENT_TERMS_MAX_LENGTH"
+                    readonly
+                    class="terms-readonly"
+                    prepend-inner-icon="ri-lock-line"
                     :error-messages="paymentTermsError"
-                    :hint="`One term per line, printed on the document. ${paymentTermsSource}`"
+                    :hint="`Printed on the document. ${paymentTermsSource}`"
                     persistent-hint
-                  >
-                    <template #append-inner>
-                      <VChip
-                        v-if="paymentTermsCustom"
-                        size="x-small"
-                        color="warning"
-                        variant="tonal"
-                      >
-                        Changed for this quotation
-                      </VChip>
-                    </template>
-                  </VTextarea>
+                  />
                   <div class="d-flex flex-wrap align-center justify-space-between gap-2 mt-1">
                     <span class="text-caption text-disabled">
                       Also printed, from the campaign year: “{{ launchDeadlineNote(form.campaign_year) }}”
@@ -1754,7 +1748,7 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                       prepend-icon="ri-arrow-go-back-line"
                       @click="resetPaymentTerms"
                     >
-                      Reset to the brand's terms
+                      Use the brand's terms
                     </VBtn>
                   </div>
                 </VCol>
@@ -1879,15 +1873,6 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                   </div>
                   <div class="text-caption mt-2">
                     <span class="font-weight-medium">Payment</span>
-                    <VChip
-                      v-if="paymentTermsCustom"
-                      size="x-small"
-                      color="warning"
-                      variant="tonal"
-                      class="ms-1"
-                    >
-                      Changed for this quotation
-                    </VChip>
                     <div
                       v-for="(line, index) in paymentTermLines(form.payment_terms)"
                       :key="index"
@@ -2032,6 +2017,11 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
 <style scoped>
 .wizard-stepper :deep(.v-stepper-header) {
   box-shadow: none;
+}
+
+/* Terms of payment come from the brand (2026-12-01): a light grey fill marks the field as read-only, the text stays fully legible. */
+.terms-readonly :deep(.v-field) {
+  background-color: rgba(var(--v-theme-on-surface), 0.06);
 }
 
 .picker-panel {
