@@ -16,11 +16,18 @@ export const ROLES = {
 
   // No access to the app (2026-11-15): a sales admin enters their quotations.
   FREELANCE: 'freelance',
+
+  // The mapping application without the quotation side or user administration
+  // (2026-12-01): what an account that predates quotations should become.
+  MAPPING_USER: 'mapping_user',
 } as const
 
 export type Role = typeof ROLES[keyof typeof ROLES]
 
-/** Every recognised role: the staff roles ascending by authority, then freelance, which has no access. */
+/**
+ * Every recognised role: the staff roles ascending by authority, then mapping user,
+ * which has the mapping side only, then freelance, which has no access.
+ */
 export const ALL_ROLES: Role[] = [
   ROLES.SALES,
   ROLES.SALES_ADMIN,
@@ -28,6 +35,16 @@ export const ALL_ROLES: Role[] = [
   ROLES.HEAD_OF_BUSINESS_CONTROL,
   ROLES.CEO,
   ROLES.ADMIN,
+  ROLES.MAPPING_USER,
+  ROLES.FREELANCE,
+]
+
+/**
+ * Roles that cannot reach the quotation screens, so the "Can create quotations" flag
+ * means nothing for them. The backend stores it as false for these whatever is sent.
+ */
+export const ROLES_WITHOUT_QUOTATIONS: Role[] = [
+  ROLES.MAPPING_USER,
   ROLES.FREELANCE,
 ]
 
@@ -103,6 +120,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   [ROLES.HEAD_OF_BUSINESS_CONTROL]: 'Head of Business Control',
   [ROLES.CEO]: 'CEO',
   [ROLES.FREELANCE]: 'Freelance',
+  [ROLES.MAPPING_USER]: 'Mapping User',
 }
 
 /** What each role is for, shown as a hint under the role select. */
@@ -114,6 +132,7 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   [ROLES.HEAD_OF_BUSINESS_CONTROL]: 'Approves discounts above 65% and below 70%.',
   [ROLES.CEO]: 'Approves discounts of 70% and above.',
   [ROLES.FREELANCE]: 'No access to the app. Can be a brand\'s PIC; a sales admin or admin enters their quotations, which go to Business Control (below 70%) or the CEO (70% and above).',
+  [ROLES.MAPPING_USER]: 'Uses and maintains the mapping side: map, dashboard, buildings, POIs, building restrictions, saved polygons, master data and sales packages. No access to quotations, customers, brands, prices or user accounts.',
 }
 
 export const ROLE_OPTIONS = ALL_ROLES.map(role => ({

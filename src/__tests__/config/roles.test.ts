@@ -3,6 +3,7 @@ import {
   ALL_ROLES,
   APPROVER_ROLES,
   ROLES,
+  ROLES_WITHOUT_QUOTATIONS,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   ROLE_OPTIONS,
@@ -83,5 +84,27 @@ describe('freelance', () => {
 
   it('is not an approver', () => {
     expect(APPROVER_ROLES).not.toContain(ROLES.FREELANCE)
+  })
+})
+
+// Mapping user (2026-12-01): the mapping side without quotations or user accounts.
+// What it may do is decided by the backend's permission map, which /current-user
+// returns; these pin only what the frontend itself knows about the role.
+describe('mapping user', () => {
+  it('is a recognised role with a label and a description', () => {
+    expect(isValidRole(ROLES.MAPPING_USER)).toBe(true)
+    expect(normalizeRole('mapping_user')).toBe(ROLES.MAPPING_USER)
+    expect(ROLE_LABELS[ROLES.MAPPING_USER]).toBe('Mapping User')
+    expect(ROLE_DESCRIPTIONS[ROLES.MAPPING_USER]).toContain('No access to quotations')
+    expect(ROLE_OPTIONS.map(o => o.value)).toContain('mapping_user')
+  })
+
+  it('is not an approver', () => {
+    expect(APPROVER_ROLES).not.toContain(ROLES.MAPPING_USER)
+  })
+
+  it('cannot hold the quotation flag, like freelance', () => {
+    expect(ROLES_WITHOUT_QUOTATIONS).toEqual(expect.arrayContaining([ROLES.MAPPING_USER, ROLES.FREELANCE]))
+    expect(ROLES_WITHOUT_QUOTATIONS).not.toContain(ROLES.SALES)
   })
 })
