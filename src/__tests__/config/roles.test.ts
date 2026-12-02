@@ -108,3 +108,13 @@ describe('mapping user', () => {
     expect(ROLES_WITHOUT_QUOTATIONS).not.toContain(ROLES.SALES)
   })
 })
+
+// Sales admin manages user accounts (2026-12-02). Whether the Users screen shows is
+// decided by the users.view permission the backend returns; the description says so.
+describe('sales admin', () => {
+  it('is described as managing user accounts, and as not approving', () => {
+    expect(ROLE_DESCRIPTIONS[ROLES.SALES_ADMIN]).toContain('Manages user accounts')
+    expect(ROLE_DESCRIPTIONS[ROLES.SALES_ADMIN]).toContain('Does not approve')
+    expect(APPROVER_ROLES).not.toContain(ROLES.SALES_ADMIN)
+  })
+})
