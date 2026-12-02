@@ -127,7 +127,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   [ROLES.ADMIN]: 'Manages master data, the rate card and user accounts. Does not approve quotations.',
   [ROLES.SALES]: 'Creates and edits their own quotations.',
-  [ROLES.SALES_ADMIN]: 'Runs the quotation side: customers, brands, sales assignments, prices, packages and the rate card; sees every quotation and can enter one for any seller. Can be a PIC. Does not approve.',
+  [ROLES.SALES_ADMIN]: 'Runs the quotation side: customers, brands, sales assignments, prices, packages and the rate card; sees every quotation and can enter one for any seller. Manages user accounts like an admin. Can be a PIC. Does not approve.',
   [ROLES.HEAD_OF_SALES]: 'Approves discounts up to 65%, and may also own quotations.',
   [ROLES.HEAD_OF_BUSINESS_CONTROL]: 'Approves discounts above 65% and below 70%.',
   [ROLES.CEO]: 'Approves discounts of 70% and above.',
