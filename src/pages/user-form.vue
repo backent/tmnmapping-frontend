@@ -2,7 +2,7 @@
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '@/stores/user'
 import { useAuthStore } from '@/stores/auth'
-import { APPROVER_ROLES, ROLES, ROLE_DESCRIPTIONS, ROLE_OPTIONS } from '@/config/roles'
+import { APPROVER_ROLES, ROLES, ROLES_WITHOUT_QUOTATIONS, ROLE_DESCRIPTIONS, ROLE_OPTIONS } from '@/config/roles'
 import type { Role, SalesGroup } from '@/config/roles'
 import type { CreateUserRequest } from '@/types/user'
 import { extractApiError } from '@/utils/apiError'
@@ -49,9 +49,12 @@ const hasSignature = ref(false)
 const signatureVersion = ref(Date.now())
 const isApproverRole = computed(() => APPROVER_ROLES.includes(form.value.role))
 
-// A freelancer has no access (2026-11-15), so the quotation flag means nothing for them.
-watch(() => form.value.role, role => {
-  if (role === ROLES.FREELANCE)
+// A freelancer (2026-11-15) or mapping user (2026-12-01) cannot reach the quotation
+// screens, so the quotation flag means nothing for them.
+const canHoldQuotationFlag = computed(() => !ROLES_WITHOUT_QUOTATIONS.includes(form.value.role))
+
+watch(canHoldQuotationFlag, allowed => {
+  if (!allowed)
     form.value.can_create_quotations = false
 })
 
@@ -303,9 +306,9 @@ onUnmounted(() => {
                 :disabled="isSaving"
               />
             </VCol>
-            <!-- A freelancer has no access, so creating quotations is not theirs to do. -->
+            <!-- Freelance and mapping user cannot reach quotations at all. -->
             <VCol
-              v-if="form.role !== ROLES.FREELANCE"
+              v-if="canHoldQuotationFlag"
               cols="12"
             >
               <VSwitch
