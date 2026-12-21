@@ -3,7 +3,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import BuildingChangeHistory from '@/components/building/BuildingChangeHistory.vue'
 import BuildingPhotos from '@/components/building/BuildingPhotos.vue'
-import { createBuilding, getBuildingById, saveBuilding } from '@/http/building'
+import { getBuildingById, saveBuilding } from '@/http/building'
 import type { SaveBuildingRequest } from '@/types/building'
 import { extractApiError } from '@/utils/apiError'
 
@@ -15,10 +15,7 @@ const authStore = useAuthStore()
 // component is reusable, and a read-only caller should not be offered Upload.
 const canManage = computed(() => authStore.can('buildings.manage'))
 
-// Keyed on the route NAME, not a param: /buildings/new carries no :id, so
-// route.params.id is undefined there rather than 'new'.
-const isNew = computed(() => route.name === 'building-new')
-const buildingId = computed(() => (isNew.value ? 0 : Number(route.params.id)))
+const buildingId = computed(() => Number(route.params.id))
 
 const isLoading = ref(false)
 const isSaving = ref(false)
@@ -33,14 +30,34 @@ const notify = (message: string, color: 'success' | 'error' = 'success') => {
   snackbar.value = true
 }
 
-// Blank means null, exactly as a blank cell does on the spreadsheet import. The form
-// REPLACES the record, so the two ways of editing a building agree about what an
-// empty field means.
-const blankForm = (): SaveBuildingRequest => ({
+// What ERP holds for this building. Shown read-only: the ERP sync writes these
+// columns on every cycle, so an edit here would be overwritten within half an hour.
+interface ErpFields {
+  external_building_id: string
+  name: string
+  iris_code: string
+  latitude: number
+  longitude: number
+  subdistrict: string
+  citytown: string
+  province: string
+  cbd_area: string
+  building_type: string
+  grade_resource: string
+  completion_year: number
+  building_status: string
+  competitor_presence: boolean
+  competitor_exclusive: boolean
+  lcd_presence_status: string
+  audience: number
+  impression: number
+  synced_at: string
+}
+
+const blankErp = (): ErpFields => ({
   external_building_id: '',
   name: '',
   iris_code: '',
-  project_id_iris: '',
   latitude: 0,
   longitude: 0,
   subdistrict: '',
@@ -53,43 +70,21 @@ const blankForm = (): SaveBuildingRequest => ({
   building_status: '',
   competitor_presence: false,
   competitor_exclusive: false,
+  lcd_presence_status: '',
   audience: 0,
   impression: 0,
+  synced_at: '',
+})
+
+const erp = ref<ErpFields>(blankErp())
+
+// The only columns this application owns, and so the only ones the form edits.
+const form = ref<SaveBuildingRequest>({
+  project_id_iris: '',
   sellable: '',
   connectivity: '',
   resource_type: '',
 })
-
-const form = ref<SaveBuildingRequest>(blankForm())
-
-// Offered, not enforced. ERP adds statuses without warning -- "Building Onboarded"
-// appeared on nine buildings unannounced -- so anything typed is accepted and stored
-// as written; only the map's progress filter cares.
-const buildingStatusOptions = [
-  'BAST Signed',
-  'Surveyed',
-  'Building Proposal Approved',
-  'Building Information Updated',
-  'Planning',
-  'Cancelled',
-  'Work Order Submitted',
-  'Building Onboarded',
-]
-
-// Closed: the map's filter chips are built from this list, so anything else is
-// collapsed to Other by the server rather than creating a chip nobody asked for.
-const buildingTypeOptions = [
-  'Apartment',
-  'Office',
-  'Hotel',
-  'Mall',
-  'Golf Course',
-  'Tennis & Padel',
-  'Yoga Pilates',
-  'Dining',
-  'Spa & Reflexology',
-  'Other',
-]
 
 const sellableOptions = [
   { value: 'sell', title: 'Sell' },
@@ -102,32 +97,14 @@ const connectivityOptions = [
   { value: 'not_yet_checked', title: 'Not Yet Checked' },
 ]
 
-// Derived on the server from status and the two competitor flags. Shown so the
-// consequence of a change is visible while making it, never edited: one source of
-// truth, so the form cannot disagree with what it is calculated from.
-const lcdPresence = computed(() => {
-  const isBast = form.value.building_status.trim().toLowerCase() === 'bast signed'
+const onMap = computed(() => !!erp.value.latitude && !!erp.value.longitude)
 
-  if (isBast) {
-    if (!form.value.competitor_presence && !form.value.competitor_exclusive)
-      return 'TMN'
-    if (form.value.competitor_presence && !form.value.competitor_exclusive)
-      return 'CoExist'
-
-    return '— (contradictory: BAST Signed with an exclusive competitor)'
-  }
-
-  return form.value.competitor_presence || form.value.competitor_exclusive
-    ? 'Competitor'
-    : 'Opportunity'
-})
-
-const onMap = computed(() => !!form.value.latitude && !!form.value.longitude)
+// Shown as stored, not converted. synced_at is a timestamp without a time zone that
+// holds the server's local time, but the API renders it with a "Z"; parsing it as
+// UTC would put it seven hours out for anyone in WIB.
+const lastSynced = computed(() => (erp.value.synced_at || '').replace('T', ' ').slice(0, 16))
 
 const load = async () => {
-  if (isNew.value)
-    return
-
   isLoading.value = true
   try {
     const response = await getBuildingById(buildingId.value)
@@ -136,11 +113,10 @@ const load = async () => {
     if (!loaded)
       return
 
-    form.value = {
+    erp.value = {
       external_building_id: loaded.external_building_id || '',
       name: loaded.name || '',
       iris_code: loaded.iris_code || '',
-      project_id_iris: loaded.project_id_iris || '',
       latitude: loaded.latitude || 0,
       longitude: loaded.longitude || 0,
       subdistrict: loaded.subdistrict || '',
@@ -153,8 +129,14 @@ const load = async () => {
       building_status: loaded.building_status || '',
       competitor_presence: !!loaded.competitor_presence,
       competitor_exclusive: !!loaded.competitor_exclusive,
+      lcd_presence_status: loaded.lcd_presence_status || '',
       audience: loaded.audience || 0,
       impression: loaded.impression || 0,
+      synced_at: loaded.synced_at || '',
+    }
+
+    form.value = {
+      project_id_iris: loaded.project_id_iris || '',
       sellable: loaded.sellable || '',
       connectivity: loaded.connectivity || '',
       resource_type: loaded.resource_type || '',
@@ -169,25 +151,16 @@ const load = async () => {
 }
 
 const save = async () => {
-  if (!form.value.external_building_id.trim() || !form.value.name.trim()) {
-    notify('Building Code and Building Name are both required', 'error')
-
-    return
-  }
-
   isSaving.value = true
   try {
-    if (isNew.value) {
-      const response = await createBuilding(form.value)
-
-      notify('Building created.')
-      router.replace(`/buildings/${response.data?.id}/edit`)
-    }
-    else {
-      await saveBuilding(buildingId.value, form.value)
-      notify('Building saved.')
-      await load()
-    }
+    await saveBuilding(buildingId.value, {
+      project_id_iris: (form.value.project_id_iris || '').trim(),
+      sellable: form.value.sellable || '',
+      connectivity: form.value.connectivity || '',
+      resource_type: (form.value.resource_type || '').trim(),
+    })
+    notify('Building saved.')
+    await load()
   }
   catch (error: any) {
     notify(extractApiError(error, 'Failed to save the building'), 'error')
@@ -204,9 +177,9 @@ onMounted(load)
   <div>
     <VCard :loading="isLoading">
       <VCardItem>
-        <VCardTitle>{{ isNew ? 'New Building' : form.name || 'Building' }}</VCardTitle>
-        <VCardSubtitle v-if="!isNew && form.external_building_id">
-          {{ form.external_building_id }}
+        <VCardTitle>{{ erp.name || 'Building' }}</VCardTitle>
+        <VCardSubtitle v-if="erp.external_building_id">
+          {{ erp.external_building_id }}
         </VCardSubtitle>
         <template #append>
           <VBtn
@@ -219,8 +192,29 @@ onMounted(load)
       </VCardItem>
 
       <VCardText>
+        <!--
+          ERP is the source of buildings. The sync rewrites every column below on each
+          cycle, so they are shown, not edited: a change has to be made in ERP.
+        -->
+        <VAlert
+          type="info"
+          variant="tonal"
+          density="compact"
+          class="mb-6"
+        >
+          Building data comes from ERP and is refreshed by the sync. Change it in ERP;
+          only the Project link, Sellable, Connectivity and Resource Type are edited here.
+          <span v-if="lastSynced"> Last written by the sync: {{ lastSynced }}.</span>
+        </VAlert>
+
         <div class="text-subtitle-1 mb-3">
           Identity
+          <VChip
+            size="x-small"
+            class="ms-2"
+          >
+            From ERP
+          </VChip>
         </div>
         <VRow>
           <VCol
@@ -228,10 +222,9 @@ onMounted(load)
             md="4"
           >
             <VTextField
-              v-model="form.external_building_id"
-              label="Building Code *"
-              hint="The key. Unique, and what the spreadsheet import matches on."
-              persistent-hint
+              :model-value="erp.external_building_id"
+              label="Building Code"
+              readonly
             />
           </VCol>
           <VCol
@@ -239,10 +232,9 @@ onMounted(load)
             md="8"
           >
             <VTextField
-              v-model="form.name"
-              label="Building Name *"
-              hint="One tower, not the whole site — the site is the Project."
-              persistent-hint
+              :model-value="erp.name"
+              label="Building Name"
+              readonly
             />
           </VCol>
           <VCol
@@ -250,10 +242,9 @@ onMounted(load)
             md="4"
           >
             <VTextField
-              v-model="form.iris_code"
+              :model-value="erp.iris_code"
               label="IRIS Code"
-              hint="Optional, unique when present. The price import matches on this."
-              persistent-hint
+              readonly
             />
           </VCol>
           <VCol
@@ -261,21 +252,9 @@ onMounted(load)
             md="4"
           >
             <VTextField
-              v-model="form.project_id_iris"
-              label="Project ID IRIS"
-              hint="An unknown code raises an empty project rather than failing."
-              persistent-hint
-            />
-          </VCol>
-          <VCol
-            cols="12"
-            md="4"
-          >
-            <VSelect
-              v-model="form.building_type"
-              :items="buildingTypeOptions"
+              :model-value="erp.building_type"
               label="Building Type"
-              clearable
+              readonly
             />
           </VCol>
         </VRow>
@@ -284,12 +263,18 @@ onMounted(load)
 
         <div class="text-subtitle-1 mb-1">
           Location
+          <VChip
+            size="x-small"
+            class="ms-2"
+          >
+            From ERP
+          </VChip>
         </div>
         <div
           class="text-caption mb-3"
           :class="onMap ? 'text-disabled' : 'text-warning'"
         >
-          {{ onMap ? 'This building appears on the map.' : 'Without both coordinates it stays off the map.' }}
+          {{ onMap ? 'This building appears on the map.' : 'Without both coordinates it stays off the map. Add them in ERP.' }}
         </div>
         <VRow>
           <VCol
@@ -297,9 +282,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model.number="form.latitude"
-              type="number"
+              :model-value="erp.latitude"
               label="Latitude"
+              readonly
             />
           </VCol>
           <VCol
@@ -307,9 +292,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model.number="form.longitude"
-              type="number"
+              :model-value="erp.longitude"
               label="Longitude"
+              readonly
             />
           </VCol>
           <VCol
@@ -317,8 +302,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model="form.subdistrict"
+              :model-value="erp.subdistrict"
               label="Subdistrict"
+              readonly
             />
           </VCol>
           <VCol
@@ -326,8 +312,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model="form.citytown"
+              :model-value="erp.citytown"
               label="City / Town"
+              readonly
             />
           </VCol>
           <VCol
@@ -335,8 +322,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model="form.province"
+              :model-value="erp.province"
               label="Province"
+              readonly
             />
           </VCol>
           <VCol
@@ -344,8 +332,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model="form.cbd_area"
+              :model-value="erp.cbd_area"
               label="CBD Area"
+              readonly
             />
           </VCol>
           <VCol
@@ -353,8 +342,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model="form.grade_resource"
+              :model-value="erp.grade_resource"
               label="Grade Resource"
+              readonly
             />
           </VCol>
           <VCol
@@ -362,9 +352,9 @@ onMounted(load)
             md="3"
           >
             <VTextField
-              v-model.number="form.completion_year"
-              type="number"
+              :model-value="erp.completion_year || ''"
               label="Completion Year"
+              readonly
             />
           </VCol>
         </VRow>
@@ -372,89 +362,101 @@ onMounted(load)
         <VDivider class="my-6" />
 
         <div class="text-subtitle-1 mb-3">
-          Status and competitors
+          Status, competitors and audience
+          <VChip
+            size="x-small"
+            class="ms-2"
+          >
+            From ERP
+          </VChip>
         </div>
         <VRow>
           <VCol
             cols="12"
             md="4"
           >
-            <VCombobox
-              v-model="form.building_status"
-              :items="buildingStatusOptions"
+            <VTextField
+              :model-value="erp.building_status"
               label="Building Status"
-              clearable
-              hint="Another value is accepted and stored as written; only the map's filter cares."
+              hint="The latest Acquisition's workflow state in ERP."
               persistent-hint
-            />
-          </VCol>
-          <VCol
-            cols="12"
-            md="4"
-          >
-            <VSwitch
-              v-model="form.competitor_presence"
-              label="Competitor Presence"
-              color="primary"
-              inset
-            />
-          </VCol>
-          <VCol
-            cols="12"
-            md="4"
-          >
-            <VSwitch
-              v-model="form.competitor_exclusive"
-              label="Competitor Exclusive"
-              color="primary"
-              inset
-            />
-          </VCol>
-          <VCol cols="12">
-            <!--
-              Derived, never typed. Shown live so the consequence of a change is
-              visible while making it.
-            -->
-            <VAlert
-              type="info"
-              variant="tonal"
-              density="compact"
-            >
-              LCD Presence will be <strong>{{ lcdPresence }}</strong> — calculated from
-              Building Status and the two competitor switches, never set directly.
-            </VAlert>
-          </VCol>
-        </VRow>
-
-        <VDivider class="my-6" />
-
-        <div class="text-subtitle-1 mb-3">
-          Audience and operations
-        </div>
-        <VRow>
-          <VCol
-            cols="12"
-            md="3"
-          >
-            <VTextField
-              v-model.number="form.audience"
-              type="number"
-              label="Audience"
-            />
-          </VCol>
-          <VCol
-            cols="12"
-            md="3"
-          >
-            <VTextField
-              v-model.number="form.impression"
-              type="number"
-              label="Impressions"
+              readonly
             />
           </VCol>
           <VCol
             cols="12"
             md="2"
+          >
+            <VTextField
+              :model-value="erp.competitor_presence ? 'Yes' : 'No'"
+              label="Competitor Presence"
+              readonly
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="2"
+          >
+            <VTextField
+              :model-value="erp.competitor_exclusive ? 'Yes' : 'No'"
+              label="Competitor Exclusive"
+              readonly
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="4"
+          >
+            <VTextField
+              :model-value="erp.lcd_presence_status || '—'"
+              label="LCD Presence"
+              hint="Calculated from Building Status and the two competitor flags."
+              persistent-hint
+              readonly
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="3"
+          >
+            <VTextField
+              :model-value="erp.audience"
+              label="Audience"
+              readonly
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="3"
+          >
+            <VTextField
+              :model-value="erp.impression"
+              label="Impressions"
+              readonly
+            />
+          </VCol>
+        </VRow>
+
+        <VDivider class="my-6" />
+
+        <div class="text-subtitle-1 mb-3">
+          Project and operations
+        </div>
+        <VRow>
+          <VCol
+            cols="12"
+            md="3"
+          >
+            <VTextField
+              v-model="form.project_id_iris"
+              label="Project ID IRIS"
+              hint="An unknown code raises an empty project rather than failing. Blank removes the link."
+              persistent-hint
+            />
+          </VCol>
+          <VCol
+            cols="12"
+            md="3"
           >
             <VSelect
               v-model="form.sellable"
@@ -467,7 +469,7 @@ onMounted(load)
           </VCol>
           <VCol
             cols="12"
-            md="2"
+            md="3"
           >
             <VSelect
               v-model="form.connectivity"
@@ -480,7 +482,7 @@ onMounted(load)
           </VCol>
           <VCol
             cols="12"
-            md="2"
+            md="3"
           >
             <VTextField
               v-model="form.resource_type"
@@ -493,13 +495,11 @@ onMounted(load)
           One URL per slot serves both sources: ours when we host a photo, ERP's
           when we do not. Uploading overrides, removing stops overriding.
         -->
-        <template v-if="!isNew">
-          <VDivider class="my-6" />
-          <BuildingPhotos
-            :building-id="buildingId"
-            :can-manage="canManage"
-          />
-        </template>
+        <VDivider class="my-6" />
+        <BuildingPhotos
+          :building-id="buildingId"
+          :can-manage="canManage"
+        />
       </VCardText>
 
       <VCardActions>
@@ -515,18 +515,14 @@ onMounted(load)
           :loading="isSaving"
           @click="save"
         >
-          {{ isNew ? 'Create' : 'Save' }}
+          Save
         </VBtn>
       </VCardActions>
     </VCard>
 
-    <!--
-      Every edit here, and every spreadsheet upload, is recorded. On an import a
-      blank cell CLEARS a value, so this is where the previous value can be read
-      back -- the undo trail that makes that rule safe to live with.
-    -->
+    <!-- Every change is recorded: what the ERP sync wrote, and what was edited here. -->
     <BuildingChangeHistory
-      v-if="!isNew && buildingId"
+      v-if="buildingId"
       :building-id="buildingId"
     />
 
