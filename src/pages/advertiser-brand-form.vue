@@ -500,7 +500,7 @@ onUnmounted(() => store.clearCurrentItem())
                 label="Terms & conditions"
                 :placeholder="DEFAULT_TERMS_CONDITIONS"
                 persistent-placeholder
-                rows="4"
+                rows="16"
                 auto-grow
                 :counter="TERMS_CONDITIONS_MAX_LENGTH"
                 :error-messages="conditionsError"
