@@ -176,6 +176,13 @@ export const routes = [
         meta: { permission: 'customers.view' },
       },
       {
+        // The master Terms & Conditions (2026-12-23), kept by admin and sales admin.
+        path: 'quotation-terms',
+        name: 'quotation-terms',
+        component: () => import('@/pages/quotation-terms.vue'),
+        meta: { permission: 'quotation-terms.manage' },
+      },
+      {
         path: 'advertiser-brands',
         name: 'advertiser-brands',
         component: () => import('@/pages/brands.vue'),

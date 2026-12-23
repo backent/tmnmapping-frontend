@@ -50,6 +50,30 @@ describe('terms & conditions', () => {
     expect(brandTermsConditionsToStore(`  ${TERMS_AND_CONDITIONS.join('\n\n')}  `)).toBe('')
     expect(brandTermsConditionsToStore('Own clause')).toBe('Own clause')
     expect(hasOwnTermsConditions('Own clause')).toBe(true)
-    expect(hasOwnTermsConditions(DEFAULT_TERMS_CONDITIONS)).toBe(false)
+    expect(hasOwnTermsConditions('  \n ')).toBe(false)
+  })
+
+  // The master clauses (2026-12-23): a brand's own first, then the master.
+  describe('with a master', () => {
+    const master = 'Master clause one\nMaster clause two'
+
+    it('starts a brand without clauses from the master', () => {
+      expect(brandTermsConditions('', master)).toBe(master)
+      expect(brandTermsConditions('Own clause', master)).toBe('Own clause')
+    })
+
+    it('falls back to the template when the master is empty', () => {
+      expect(brandTermsConditions('', '  ')).toBe(DEFAULT_TERMS_CONDITIONS)
+    })
+
+    it('stores the master wording as empty, so the brand follows the master', () => {
+      expect(brandTermsConditionsToStore(` ${master} `, master)).toBe('')
+      expect(brandTermsConditionsToStore(DEFAULT_TERMS_CONDITIONS, master)).toBe(DEFAULT_TERMS_CONDITIONS)
+    })
+
+    it('flags clauses that differ from the master, not from the template', () => {
+      expect(isCustomTermsConditions(master, master)).toBe(false)
+      expect(isCustomTermsConditions(DEFAULT_TERMS_CONDITIONS, master)).toBe(true)
+    })
   })
 })

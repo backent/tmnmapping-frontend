@@ -14,11 +14,11 @@ import {
   hasOwnPaymentTerms,
 } from '@/utils/paymentTerms'
 import {
-  DEFAULT_TERMS_CONDITIONS,
   TERMS_CONDITIONS_MAX_LENGTH,
   brandTermsConditionsToStore,
   hasOwnTermsConditions,
 } from '@/utils/termsConditions'
+import { useTermsMaster } from '@/composables/useTermsMaster'
 
 const route = useRoute()
 const router = useRouter()
@@ -60,7 +60,14 @@ const termsError = computed(() => (form.value.payment_terms.length > PAYMENT_TER
   ? `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
   : ''))
 
-/** This brand's Terms & Conditions (2026-12-23), handled as its Terms Of Payment. */
+/**
+ * This brand's Terms & Conditions (2026-12-23), handled as its Terms Of Payment.
+ * Left empty, the brand uses the master clauses, shown as the placeholder.
+ */
+const { master: masterConditions, load: loadMasterConditions } = useTermsMaster()
+
+loadMasterConditions()
+
 const conditionsOwn = computed(() => hasOwnTermsConditions(form.value.terms_conditions))
 
 const conditionsError = computed(() => (form.value.terms_conditions.length > TERMS_CONDITIONS_MAX_LENGTH
@@ -256,7 +263,7 @@ const submit = async () => {
     ...form.value,
     customer_id: customerId,
     payment_terms: brandTermsToStore(form.value.payment_terms),
-    terms_conditions: brandTermsConditionsToStore(form.value.terms_conditions),
+    terms_conditions: brandTermsConditionsToStore(form.value.terms_conditions, masterConditions.value),
   }
 
   isSaving.value = true
@@ -498,13 +505,13 @@ onUnmounted(() => store.clearCurrentItem())
               <VTextarea
                 v-model="form.terms_conditions"
                 label="Terms & conditions"
-                :placeholder="DEFAULT_TERMS_CONDITIONS"
+                :placeholder="masterConditions"
                 persistent-placeholder
                 rows="16"
                 auto-grow
                 :counter="TERMS_CONDITIONS_MAX_LENGTH"
                 :error-messages="conditionsError"
-                hint="One clause per line, without numbers: the document numbers them. New quotations for this brand start from these clauses; the seller can still change them on a single quotation. Leave empty to use the standard wording shown."
+                hint="One clause per line, without numbers: the document numbers them. New quotations for this brand start from these clauses. Leave empty to use the master terms & conditions, shown here."
                 persistent-hint
                 :disabled="isSaving"
               >
@@ -528,7 +535,7 @@ onUnmounted(() => store.clearCurrentItem())
                   :disabled="isSaving"
                   @click="form.terms_conditions = ''"
                 >
-                  Use the standard wording
+                  Use the master terms
                 </VBtn>
               </div>
             </VCol>

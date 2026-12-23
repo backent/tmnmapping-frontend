@@ -1,5 +1,6 @@
 /**
- * Terms & Conditions per brand and per quotation (2026-12-23).
+ * Terms & Conditions per brand and per quotation (2026-12-23), with a master that
+ * admin and sales admin keep (see @/composables/useTermsMaster).
  *
  * They work exactly as Terms Of Payment do (see ./paymentTerms): one clause per line,
  * the template wording when a brand has none, a copy kept on each quotation so
@@ -27,26 +28,39 @@ export function termsConditionLines(text: string | null | undefined): string[] {
   return normalized ? normalized.split('\n') : [...TERMS_AND_CONDITIONS]
 }
 
-/** True when the clauses differ from the template: worth an approver's attention. */
-export function isCustomTermsConditions(text: string | null | undefined): boolean {
+// Since 2026-12-23 a master set by admin and sales admin stands between a brand and
+// the template: a brand's own clauses first, then the master, then the template.
+// Each function below takes the master; left out, the template stands in for it.
+
+/** True when the clauses differ from the master: worth an approver's attention. */
+export function isCustomTermsConditions(
+  text: string | null | undefined,
+  master: string = DEFAULT_TERMS_CONDITIONS,
+): boolean {
   const normalized = normalizeTermsConditions(text)
 
-  return normalized !== '' && normalized !== DEFAULT_TERMS_CONDITIONS
+  return normalized !== '' && normalized !== normalizeTermsConditions(master)
 }
 
-/** The clauses a quotation for this brand starts from: its own, or the template's. */
-export function brandTermsConditions(brandText: string | null | undefined): string {
-  return normalizeTermsConditions(brandText) || DEFAULT_TERMS_CONDITIONS
+/** The clauses a quotation for this brand starts from: its own, or the master. */
+export function brandTermsConditions(
+  brandText: string | null | undefined,
+  master: string = DEFAULT_TERMS_CONDITIONS,
+): string {
+  return normalizeTermsConditions(brandText) || normalizeTermsConditions(master) || DEFAULT_TERMS_CONDITIONS
 }
 
-/** What the brand form stores: the template wording is stored as empty. */
-export function brandTermsConditionsToStore(text: string | null | undefined): string {
+/** What the brand form stores: the master wording is stored as empty. */
+export function brandTermsConditionsToStore(
+  text: string | null | undefined,
+  master: string = DEFAULT_TERMS_CONDITIONS,
+): string {
   const normalized = normalizeTermsConditions(text)
 
-  return normalized === DEFAULT_TERMS_CONDITIONS ? '' : normalized
+  return normalized === normalizeTermsConditions(master) ? '' : normalized
 }
 
 /** True when the brand has clauses of its own. */
 export function hasOwnTermsConditions(brandText: string | null | undefined): boolean {
-  return brandTermsConditionsToStore(brandText) !== ''
+  return normalizeTermsConditions(brandText) !== ''
 }

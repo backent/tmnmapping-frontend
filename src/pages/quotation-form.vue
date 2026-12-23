@@ -49,6 +49,7 @@ import {
   normalizeTermsConditions,
   termsConditionLines,
 } from '@/utils/termsConditions'
+import { useTermsMaster } from '@/composables/useTermsMaster'
 import { launchDeadlineNote } from '@/config/quotationDocument'
 import {
   SPOTS_DROPDOWN_ITEMS,
@@ -167,6 +168,7 @@ const brandHasOwnTerms = ref(false)
 
 // Terms & conditions come from the brand the same way (2026-12-23), and are
 // read-only here too: prefilled from the brand, kept on a saved draft.
+const { load: loadMasterConditions } = useTermsMaster()
 const brandConditions = ref(DEFAULT_TERMS_CONDITIONS)
 const prefilledConditions = ref(DEFAULT_TERMS_CONDITIONS)
 const brandHasOwnConditions = ref(false)
@@ -184,6 +186,9 @@ const loadBrandTerms = async (brandId: number | null) => {
   let own = ''
   let ownConditions = ''
   let name = ''
+
+  // A brand without its own clauses takes the master's (2026-12-23).
+  const masterConditions = await loadMasterConditions()
   if (brandId) {
     try {
       const response = await getBrandById(brandId)
@@ -200,7 +205,7 @@ const loadBrandTerms = async (brandId: number | null) => {
     return
 
   const terms = brandPaymentTerms(own)
-  const conditions = brandTermsConditions(ownConditions)
+  const conditions = brandTermsConditions(ownConditions, masterConditions)
 
   brandTerms.value = terms
   brandTermsName.value = name
@@ -264,7 +269,7 @@ const conditionsSource = computed(() => {
   if (brandHasOwnConditions.value)
     return `Taken from the terms & conditions set on ${brandTermsName.value || 'this brand'}. To change them, edit the brand.`
 
-  return `${brandTermsName.value || 'This brand'} has no terms & conditions of its own, so this is the standard wording. To change them, edit the brand.`
+  return `${brandTermsName.value || 'This brand'} has no terms & conditions of its own, so these are the master ones. To change them, edit the brand.`
 })
 
 const conditionsError = computed(() => {

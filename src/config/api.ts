@@ -117,6 +117,9 @@ export const apiConfig = {
     industries_update: '/industries/:id',
     industries_delete: '/industries/:id',
 
+    // The master Terms & Conditions (2026-12-23).
+    quotation_terms_master: '/quotation-terms-master',
+
     brands_list: '/brands',
     brands_get: '/brands/:id',
     brands_create: '/brands',
