@@ -68,7 +68,6 @@ import {
   isStepReachable,
   selectedBuildings,
   toCalendarDate,
-  weeklyBaseTotal,
 } from '@/utils/quotationWizard'
 import { formatCalendarDate } from '@/utils/date'
 import {
@@ -601,8 +600,6 @@ const visibleIds = computed(() => new Set(filteredBuildings.value.map(b => b.bui
 // hides, so a selection never goes out of sight.
 const selectedList = computed(() =>
   selectedBuildings(activeSelection.value.building_ids ?? [], catalogue.value, visibleIds.value))
-
-const selectedBaseTotal = computed(() => weeklyBaseTotal(selectedList.value))
 
 const selectedCount = computed(() => activeSelection.value.building_ids?.length ?? 0)
 
@@ -1351,12 +1348,15 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                           </VBtn>
                         </div>
 
+                        <!--
+                          No price column (2026-12-23): the seller picks buildings by name,
+                          city and type, and sees what they cost in the Pricing summary.
+                        -->
                         <div class="picker-row picker-row--head">
                           <span />
                           <span>Building</span>
                           <span>City</span>
                           <span>Type</span>
-                          <span class="text-end">Rate / wk</span>
                         </div>
 
                         <!--
@@ -1398,7 +1398,6 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                               </span>
                               <span class="text-body-2 text-truncate">{{ b.citytown || '—' }}</span>
                               <span class="text-body-2 text-truncate">{{ b.building_type || '—' }}</span>
-                              <span class="text-body-2 text-end text-no-wrap">{{ formatIdr(b.price_idr_per_week) }}</span>
                             </div>
                           </template>
                         </VVirtualScroll>
@@ -1460,7 +1459,6 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                                   not in filter
                                 </VChip>
                               </span>
-                              <span class="text-caption text-no-wrap">{{ formatIdr(s.price_idr_per_week) }}</span>
                               <VBtn
                                 icon
                                 size="x-small"
@@ -1479,17 +1477,12 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                         >
                           Nothing selected yet. Tick buildings on the left.
                         </div>
-
-                        <div class="picker-panel__foot">
-                          <span class="text-caption text-disabled">Base rate / week</span>
-                          <span class="text-body-2 font-weight-medium">{{ formatIdr(selectedBaseTotal) }}</span>
-                        </div>
                       </div>
                     </VCol>
                   </VRow>
                   <div class="text-caption text-disabled mt-2">
-                    Only buildings with a price can be quoted. The base rate is before
-                    campaign settings, weeks and discount.
+                    Only buildings with a price can be quoted. The Pricing summary shows
+                    what the selection costs.
                   </div>
                 </template>
               </template>
@@ -2122,24 +2115,14 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
   border-radius: 6px;
 }
 
-.picker-panel__head,
-.picker-panel__foot {
+.picker-panel__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   padding-block: 6px;
   padding-inline: 12px;
-  gap: 4px;
-}
-
-.picker-panel__head {
   border-block-end: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-}
-
-.picker-panel__foot {
-  justify-content: space-between;
-  border-block-start: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-  background: rgba(var(--v-theme-on-surface), 0.03);
+  gap: 4px;
 }
 
 .picker-row {
@@ -2149,7 +2132,7 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
   block-size: 52px;
   cursor: pointer;
   gap: 8px;
-  grid-template-columns: 36px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  grid-template-columns: 36px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr);
 }
 
 .picker-row:hover {
@@ -2183,7 +2166,7 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
   padding-inline: 12px 4px;
   block-size: 44px;
   gap: 8px;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .selected-row__name {
