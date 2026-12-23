@@ -3,11 +3,10 @@ import { getBuildingChanges } from '@/http/building'
 import type { BuildingChange } from '@/types/building'
 
 /**
- * Who changed what on a building, and when.
+ * Who changed what on a building, and when: the ERP sync, or a person in the form.
  *
- * This is the recovery path for the spreadsheet import, where a blank cell CLEARS a
- * value. Without somewhere to read the old values back, "the change log is the undo
- * trail" is a claim nobody can act on.
+ * Rows from the spreadsheet import, which existed between 2026-09 and 2026-12, are
+ * still shown with their own label.
  */
 const props = defineProps<{ buildingId: number }>()
 
@@ -50,8 +49,8 @@ const ACTION_COLOURS: Record<string, string> = {
 
 const actionColour = (action: string) => ACTION_COLOURS[action] || 'info'
 
-// A change nobody made by hand should say so: ERP keeps writing photos after the
-// cutover, and those rows have no actor.
+// A change nobody made by hand should say so: the ERP sync writes most of a
+// building, and its rows have no actor.
 const SOURCE_LABELS: Record<string, string> = {
   form: 'Edited here',
   import: 'Spreadsheet',
@@ -153,8 +152,8 @@ const formatWhen = (value: string) => value?.slice(0, 19).replace('T', ' ') || '
       v-else-if="!isLoading"
       class="text-disabled"
     >
-      No changes recorded yet. Edits made here, and every spreadsheet upload, appear
-      in this list.
+      No changes recorded yet. Changes written by the ERP sync, and edits made here,
+      appear in this list.
     </VCardText>
   </VCard>
 </template>
