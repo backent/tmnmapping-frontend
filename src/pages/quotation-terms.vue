@@ -3,7 +3,6 @@ import { getTermsMaster, saveTermsMaster } from '@/http/quotationTerms'
 import { useTermsMaster } from '@/composables/useTermsMaster'
 import { extractApiError } from '@/utils/apiError'
 import {
-  DEFAULT_TERMS_CONDITIONS,
   TERMS_CONDITIONS_MAX_LENGTH,
   normalizeTermsConditions,
   termsConditionLines,
@@ -15,12 +14,13 @@ import {
  * (`quotation-terms.manage`, which the route requires).
  *
  * Saving changes only quotations raised afterwards: each quotation keeps its own copy.
+ * The master is the template itself, so there is no "back to the template" here
+ * (2026-12-23); it starts as the 2026 wording (migration 045).
  */
 const { set: shareMaster } = useTermsMaster()
 
 const text = ref('')
 const saved = ref('')
-const templateText = ref(DEFAULT_TERMS_CONDITIONS)
 const updatedAt = ref('')
 const updatedBy = ref('')
 const isLoading = ref(false)
@@ -45,7 +45,6 @@ const lastSaved = computed(() => {
 })
 
 const changed = computed(() => normalizeTermsConditions(text.value) !== normalizeTermsConditions(saved.value))
-const isTemplate = computed(() => normalizeTermsConditions(text.value) === normalizeTermsConditions(templateText.value))
 
 const textError = computed(() => {
   if (!normalizeTermsConditions(text.value))
@@ -56,10 +55,9 @@ const textError = computed(() => {
   return ''
 })
 
-const apply = (data: { terms_conditions: string; default_terms_conditions: string; updated_at: string; updated_by_name: string }) => {
+const apply = (data: { terms_conditions: string; updated_at: string; updated_by_name: string }) => {
   text.value = data.terms_conditions
   saved.value = data.terms_conditions
-  templateText.value = data.default_terms_conditions || DEFAULT_TERMS_CONDITIONS
   updatedAt.value = data.updated_at
   updatedBy.value = data.updated_by_name
 }
@@ -101,10 +99,6 @@ const save = async () => {
   finally {
     isSaving.value = false
   }
-}
-
-const useTemplate = () => {
-  text.value = templateText.value
 }
 
 onMounted(load)
@@ -165,16 +159,6 @@ onMounted(load)
                 @click="text = saved"
               >
                 Discard changes
-              </VBtn>
-              <VSpacer />
-              <VBtn
-                v-if="!isTemplate"
-                variant="text"
-                prepend-icon="ri-arrow-go-back-line"
-                :disabled="isLoading || isSaving"
-                @click="useTemplate"
-              >
-                Use the template wording
               </VBtn>
             </div>
             <div
