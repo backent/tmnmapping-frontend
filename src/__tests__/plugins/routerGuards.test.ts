@@ -41,6 +41,9 @@ const ADMIN_PERMISSIONS = [
   'building-projects.finance',
   'quotations.view',
   'quotations.manage',
+
+  // The master Terms & Conditions (2026-12-23): admin and sales admin.
+  'quotation-terms.manage',
 ]
 
 /** What a sales user gets: reads only, and none of the management screens. */

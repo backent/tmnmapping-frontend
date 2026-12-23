@@ -19,6 +19,7 @@ const canViewProjects = computed(() => authStore.can('building-projects.view'))
 // Advertiser master data sits under Sales: it is what a quotation is raised for.
 const canViewCustomers = computed(() => authStore.can('customers.view'))
 const canViewBrands = computed(() => authStore.can('brands.view'))
+const canManageTerms = computed(() => authStore.can('quotation-terms.manage'))
 const canViewAssignments = computed(() => authStore.can('sales-assignments.view'))
 const canViewPrices = computed(() => authStore.can('building-prices.view'))
 const canViewQuotations = computed(() => authStore.can('quotations.view'))
@@ -131,6 +132,14 @@ const canApprove = computed(() => authStore.can('quotations.approve'))
       title: 'Brands',
       icon: 'ri-bookmark-3-line',
       to: '/advertiser-brands',
+    }"
+  />
+  <VerticalNavLink
+    v-if="canManageTerms"
+    :item="{
+      title: 'Terms & Conditions',
+      icon: 'ri-file-list-3-line',
+      to: '/quotation-terms',
     }"
   />
   <VerticalNavLink
