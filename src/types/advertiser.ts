@@ -95,6 +95,12 @@ export interface Brand {
    */
   payment_terms: string
 
+  /**
+   * This brand's Terms & Conditions, one clause per line (2026-12-23). Empty: the
+   * template wording. A new quotation for the brand starts from it.
+   */
+  terms_conditions: string
+
   created_at: string
   updated_at: string
 }
@@ -116,6 +122,9 @@ export interface BrandPayload {
 
   /** Empty for the template wording. */
   payment_terms: string
+
+  /** Empty for the template wording (2026-12-23). */
+  terms_conditions: string
 }
 
 export interface SalesAssignment {

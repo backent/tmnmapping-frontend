@@ -4,11 +4,11 @@ import { useQuotationStore } from '@/stores/quotation'
 import {
   COMPANY,
   INVOICING_DOCUMENTS,
-  TERMS_AND_CONDITIONS,
   launchDeadlineNote,
 } from '@/config/quotationDocument'
 import { formatVatPercent } from '@/utils/vat'
 import { paymentTermLines } from '@/utils/paymentTerms'
+import { termsConditionLines } from '@/utils/termsConditions'
 import { approvalSignatureUrl } from '@/http/signature'
 import { approverSigner, clientSigner } from '@/utils/approvalSignature'
 import { firstColumnHead, firstColumnLines } from '@/utils/quotationDocumentLines'
@@ -400,9 +400,10 @@ const print = () => window.print()
           <div class="qd-strong">
             Terms &amp; Conditions :
           </div>
+          <!-- The clauses stored on this quotation (2026-12-23); none stored prints the template's. -->
           <ol class="qd-list">
             <li
-              v-for="(clause, index) in TERMS_AND_CONDITIONS"
+              v-for="(clause, index) in termsConditionLines(quotation.terms_conditions)"
               :key="index"
             >
               {{ clause }}

@@ -42,6 +42,13 @@ import {
   paymentTermLines,
   sameTerms,
 } from '@/utils/paymentTerms'
+import {
+  DEFAULT_TERMS_CONDITIONS,
+  TERMS_CONDITIONS_MAX_LENGTH,
+  brandTermsConditions,
+  normalizeTermsConditions,
+  termsConditionLines,
+} from '@/utils/termsConditions'
 import { launchDeadlineNote } from '@/config/quotationDocument'
 import {
   SPOTS_DROPDOWN_ITEMS,
@@ -141,6 +148,7 @@ const form = ref({
   valid_until: defaultValidUntil(),
   campaign_year: new Date().getFullYear(),
   payment_terms: DEFAULT_PAYMENT_TERMS,
+  terms_conditions: DEFAULT_TERMS_CONDITIONS,
 })
 
 /**
@@ -158,6 +166,12 @@ const prefilledTerms = ref(DEFAULT_PAYMENT_TERMS)
 const brandTermsName = ref('')
 const brandHasOwnTerms = ref(false)
 
+// Terms & conditions come from the brand the same way (2026-12-23), and are
+// read-only here too: prefilled from the brand, kept on a saved draft.
+const brandConditions = ref(DEFAULT_TERMS_CONDITIONS)
+const prefilledConditions = ref(DEFAULT_TERMS_CONDITIONS)
+const brandHasOwnConditions = ref(false)
+
 // Loading a saved quotation sets its brand; its stored terms must stay as they are.
 let keepTermsOnNextBrand = false
 let termsRequest = 0
@@ -169,12 +183,14 @@ const loadBrandTerms = async (brandId: number | null) => {
   keepTermsOnNextBrand = false
 
   let own = ''
+  let ownConditions = ''
   let name = ''
   if (brandId) {
     try {
       const response = await getBrandById(brandId)
 
       own = response.data?.payment_terms ?? ''
+      ownConditions = response.data?.terms_conditions ?? ''
       name = response.data?.name ?? ''
     }
     catch {
@@ -185,19 +201,27 @@ const loadBrandTerms = async (brandId: number | null) => {
     return
 
   const terms = brandPaymentTerms(own)
+  const conditions = brandTermsConditions(ownConditions)
 
   brandTerms.value = terms
   brandTermsName.value = name
   brandHasOwnTerms.value = !!normalizePaymentTerms(own)
+  brandConditions.value = conditions
+  brandHasOwnConditions.value = !!normalizeTermsConditions(ownConditions)
 
   if (keep) {
     prefilledTerms.value = form.value.payment_terms
+    prefilledConditions.value = form.value.terms_conditions
 
     return
   }
   if (sameTerms(form.value.payment_terms, prefilledTerms.value)) {
     form.value.payment_terms = terms
     prefilledTerms.value = terms
+  }
+  if (sameTerms(form.value.terms_conditions, prefilledConditions.value)) {
+    form.value.terms_conditions = conditions
+    prefilledConditions.value = conditions
   }
 }
 
@@ -228,6 +252,33 @@ const paymentTermsError = computed(() => {
 
 const resetPaymentTerms = () => {
   form.value.payment_terms = brandTerms.value
+}
+
+// Terms & conditions: the same source, error and reset as the payment terms.
+const conditionsCustom = computed(() => !sameTerms(form.value.terms_conditions, brandConditions.value))
+
+const conditionsSource = computed(() => {
+  if (!form.value.brand_id)
+    return 'Choose a brand first: the terms & conditions come from that brand.'
+  if (conditionsCustom.value)
+    return `Saved earlier and different from ${brandTermsName.value || 'this brand'}'s terms & conditions. Use the brand's to replace them.`
+  if (brandHasOwnConditions.value)
+    return `Taken from the terms & conditions set on ${brandTermsName.value || 'this brand'}. To change them, edit the brand.`
+
+  return `${brandTermsName.value || 'This brand'} has no terms & conditions of its own, so this is the standard wording. To change them, edit the brand.`
+})
+
+const conditionsError = computed(() => {
+  if (!normalizeTermsConditions(form.value.terms_conditions))
+    return 'No terms & conditions. Use the brand\'s'
+  if (form.value.terms_conditions.length > TERMS_CONDITIONS_MAX_LENGTH)
+    return `Keep the terms & conditions under ${TERMS_CONDITIONS_MAX_LENGTH} characters`
+
+  return ''
+})
+
+const resetConditions = () => {
+  form.value.terms_conditions = brandConditions.value
 }
 
 /**
@@ -694,6 +745,7 @@ onMounted(async () => {
         valid_until: (q.valid_until || '').slice(0, 10) || defaultValidUntil(),
         campaign_year: q.campaign_year || new Date().getFullYear(),
         payment_terms: q.payment_terms || DEFAULT_PAYMENT_TERMS,
+        terms_conditions: q.terms_conditions || DEFAULT_TERMS_CONDITIONS,
       }
 
       const placementLines = storedSide(q.selections, 'placement')
@@ -762,7 +814,7 @@ const errorForStep = (index: number): string => {
     case STEP.campaign:
       return campaignRows.value.map(row => campaignError(row.model, row.label, row.kind)).find(Boolean) ?? ''
     case STEP.terms:
-      return vatError.value || validUntilError.value || paymentTermsError.value
+      return vatError.value || validUntilError.value || paymentTermsError.value || conditionsError.value
     default:
       return ''
   }
@@ -829,6 +881,7 @@ const save = async (thenSubmit: boolean) => {
       ...form.value,
       valid_until: form.value.valid_until || undefined,
       payment_terms: normalizePaymentTerms(form.value.payment_terms),
+      terms_conditions: normalizeTermsConditions(form.value.terms_conditions),
 
       // Every line sends its own discount (2026-11-30); the server works the
       // quotation's out from them.
@@ -1752,6 +1805,33 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                     </VBtn>
                   </div>
                 </VCol>
+                <VCol cols="12">
+                  <VTextarea
+                    v-model="form.terms_conditions"
+                    label="Terms & conditions"
+                    rows="4"
+                    auto-grow
+                    readonly
+                    class="terms-readonly"
+                    prepend-inner-icon="ri-lock-line"
+                    :error-messages="conditionsError"
+                    :hint="`Printed on the document, numbered. ${conditionsSource}`"
+                    persistent-hint
+                  />
+                  <div
+                    v-if="conditionsCustom"
+                    class="d-flex justify-end mt-1"
+                  >
+                    <VBtn
+                      size="small"
+                      variant="text"
+                      prepend-icon="ri-arrow-go-back-line"
+                      @click="resetConditions"
+                    >
+                      Use the brand's terms &amp; conditions
+                    </VBtn>
+                  </div>
+                </VCol>
               </VRow>
             </div>
 
@@ -1879,6 +1959,17 @@ const campaignLine = (selection: SelectionPayload, kind: SelectionKind) => {
                     >
                       {{ line }}
                     </div>
+                  </div>
+                  <div class="text-caption mt-2">
+                    <span class="font-weight-medium">Terms &amp; conditions</span>
+                    <ol class="ps-4">
+                      <li
+                        v-for="(line, index) in termsConditionLines(form.terms_conditions)"
+                        :key="index"
+                      >
+                        {{ line }}
+                      </li>
+                    </ol>
                   </div>
                 </div>
               </div>

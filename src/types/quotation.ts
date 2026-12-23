@@ -62,6 +62,9 @@ export interface QuotationPayload {
 
   /** Terms Of Payment, one per line. Empty: the template wording, or unchanged. */
   payment_terms?: string
+
+  /** Terms & Conditions, one per line (2026-12-23). Empty: the brand's or template's, or unchanged. */
+  terms_conditions?: string
   placement?: SelectionPayload[]
   bonus?: SelectionPayload[]
 }
@@ -205,6 +208,9 @@ export interface Quotation {
 
   /** Terms Of Payment printed on the document, one term per line. */
   payment_terms: string
+
+  /** Terms & Conditions printed on the document, one clause per line (2026-12-23). */
+  terms_conditions: string
   status: QuotationStatus
   is_editable: boolean
   required_approver_name: string

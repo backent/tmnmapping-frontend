@@ -7,6 +7,7 @@ import type { Brand } from '@/types/advertiser'
 import type { PaginationParams } from '@/types/api'
 import { extractApiError } from '@/utils/apiError'
 import { hasOwnPaymentTerms } from '@/utils/paymentTerms'
+import { hasOwnTermsConditions } from '@/utils/termsConditions'
 import { useTableSort } from '@/composables/useTableSort'
 import SortableTh from '@/components/common/SortableTh.vue'
 
@@ -264,6 +265,15 @@ const handleImport = async (file: File) => {
                       class="ms-1"
                     >
                       Own payment terms
+                    </VChip>
+                    <VChip
+                      v-if="hasOwnTermsConditions(item.terms_conditions)"
+                      size="x-small"
+                      color="info"
+                      variant="tonal"
+                      class="ms-1"
+                    >
+                      Own terms &amp; conditions
                     </VChip>
                   </td>
                   <td>
