@@ -17,6 +17,9 @@ export interface Customer {
 
   /** That industry's name, read with it. Empty when there is none. */
   industry: string
+
+  /** Tax ID (NPWP), free text; empty when none (2026-12-23). Printed on its quotations. */
+  tax_id: string
   status: MasterDataStatus
   created_at: string
   updated_at: string
@@ -28,6 +31,9 @@ export interface CustomerPayload {
 
   /** An industry from the list, or 0 for none. */
   industry_id: number
+
+  /** Tax ID (NPWP); empty clears it. At most 50 characters. */
+  tax_id: string
   status: MasterDataStatus
 }
 

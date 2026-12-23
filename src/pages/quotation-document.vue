@@ -202,6 +202,11 @@ const print = () => window.print()
               <td>Company Name:</td>
               <td>{{ quotation.customer_name }}</td>
             </tr>
+            <!-- The customer's Tax ID (2026-12-23); left out when it has none on record. -->
+            <tr v-if="quotation.customer_tax_id">
+              <td>Tax ID (NPWP):</td>
+              <td>{{ quotation.customer_tax_id }}</td>
+            </tr>
             <tr>
               <td>Brand Name:</td>
               <td>{{ quotation.brand_name }}</td>

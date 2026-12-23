@@ -188,6 +188,9 @@ export interface Quotation {
   is_proxy_entry: boolean
   customer_id: number
   customer_name: string
+
+  /** The customer's Tax ID (NPWP) as it is now, empty when none (2026-12-23). */
+  customer_tax_id: string
   brand_id: number
   brand_name: string
   rate_card_version_code: string

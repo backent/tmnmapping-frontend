@@ -22,7 +22,10 @@ const isSaving = ref(false)
 const errorMessage = ref('')
 
 // Terms of payment are set on the brand (2026-11-27), not here.
-const form = ref<CustomerPayload>({ code: '', name: '', industry_id: 0, status: 'active' })
+const form = ref<CustomerPayload>({ code: '', name: '', industry_id: 0, tax_id: '', status: 'active' })
+
+/** customers.tax_id is VARCHAR(50) (migration 043, 2026-12-23). */
+const TAX_ID_MAX_LENGTH = 50
 
 /**
  * The industry is chosen from the list (2026-11-27), so it is spelled one way. The
@@ -68,6 +71,7 @@ const fetchItem = async () => {
         code: item.code,
         name: item.name,
         industry_id: item.industry_id || 0,
+        tax_id: item.tax_id || '',
         status: item.status,
       }
       loadedIndustryId.value = item.industry_id || null
@@ -99,9 +103,14 @@ const submit = async () => {
 
     return
   }
+  if (form.value.tax_id.trim().length > TAX_ID_MAX_LENGTH) {
+    errorMessage.value = `Tax ID must be at most ${TAX_ID_MAX_LENGTH} characters`
+
+    return
+  }
   isSaving.value = true
   try {
-    const payload = { ...form.value }
+    const payload = { ...form.value, tax_id: form.value.tax_id.trim() }
     if (isEdit.value && itemId.value)
       await store.update(itemId.value, payload)
     else
@@ -173,6 +182,20 @@ onUnmounted(() => store.clearCurrentItem())
               <VTextField
                 v-model="form.name"
                 label="Customer Name"
+                :disabled="isSaving"
+              />
+            </VCol>
+            <VCol
+              cols="12"
+              md="6"
+            >
+              <VTextField
+                v-model="form.tax_id"
+                label="Tax ID (NPWP)"
+                placeholder="01.234.567.8-901.000"
+                hint="Optional. Printed on this customer's quotations, under the company name."
+                persistent-hint
+                :counter="TAX_ID_MAX_LENGTH"
                 :disabled="isSaving"
               />
             </VCol>

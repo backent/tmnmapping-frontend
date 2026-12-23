@@ -49,6 +49,7 @@ const acme: Customer = {
   name: 'Acme',
   industry_id: 3,
   industry: 'Retail',
+  tax_id: '01.234.567.8-901.000',
   status: 'active',
   created_at: '2026-09-01T00:00:00Z',
   updated_at: '2026-09-01T00:00:00Z',
@@ -173,9 +174,21 @@ describe('advertiser stores', () => {
       const store = useCustomerStore()
 
       store.items = [acme]
-      await store.update(1, { code: 'CUST-001', name: 'Renamed', industry_id: 3, status: 'active' })
+      await store.update(1, { code: 'CUST-001', name: 'Renamed', industry_id: 3, tax_id: '', status: 'active' })
 
       expect(store.items[0].name).toBe('Renamed')
+    })
+
+    it('sends the Tax ID with an update and keeps it on the listed item', async () => {
+      vi.mocked(updateCustomer).mockResolvedValue({ data: { ...acme, tax_id: '0987654321098765' } } as any)
+
+      const store = useCustomerStore()
+
+      store.items = [acme]
+      await store.update(1, { code: 'CUST-001', name: 'Acme', industry_id: 3, tax_id: '0987654321098765', status: 'active' })
+
+      expect(updateCustomer).toHaveBeenCalledWith(1, expect.objectContaining({ tax_id: '0987654321098765' }))
+      expect(store.items[0].tax_id).toBe('0987654321098765')
     })
 
     it('removes a deleted item', async () => {
