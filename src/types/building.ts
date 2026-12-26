@@ -18,7 +18,7 @@ export interface Building {
   project_name: string
   project_id: number
 
-  /** The project's CODE. What the spreadsheet and the change log speak in. */
+  /** The project's CODE. What the form and the change log speak in. */
   project_id_iris: string
 
   /** The project's own name, joined. */
@@ -108,9 +108,9 @@ export interface FilterOptions {
 /**
  * One field of one building changing, attributed and timestamped.
  *
- * This is the undo trail for the spreadsheet import, where a blank cell CLEARS a
- * value. `source` distinguishes a person from the ERP photo sync, which keeps
- * writing after the cutover -- a change nobody made by hand should say so.
+ * `source` distinguishes the ERP sync, which writes most of a building and has no
+ * actor, from a person editing the form. `import` rows date from the spreadsheet
+ * import that existed between 2026-09 and 2026-12.
  */
 export interface BuildingChange {
   id: number
@@ -132,34 +132,15 @@ export interface BuildingChange {
 }
 
 /**
- * The building form's payload, for both create and update.
+ * What the building form may change: the project link and three local columns.
+ * Every other column is written by the ERP sync, so the server neither offers nor
+ * accepts it here.
  *
- * The form REPLACES the record, so every column it owns is sent and a blank clears
- * it -- the same rule the spreadsheet import follows. Photos are absent because the
- * ERP sync still owns them, and LCD presence and location are absent because both are
- * derived: one from status and the competitor flags, the other from the coordinates.
+ * `project_id_iris` is the project's CODE. An unknown one raises an empty project
+ * rather than failing; blank clears the link.
  */
 export interface SaveBuildingRequest {
-  external_building_id: string
-  name: string
-  iris_code: string
-
-  /** The project's CODE. An unknown one raises an empty project rather than failing. */
   project_id_iris: string
-  latitude: number
-  longitude: number
-  subdistrict: string
-  citytown: string
-  province: string
-  cbd_area: string
-  building_type: string
-  grade_resource: string
-  completion_year: number
-  building_status: string
-  competitor_presence: boolean
-  competitor_exclusive: boolean
-  audience: number
-  impression: number
   sellable: string
   connectivity: string
   resource_type: string

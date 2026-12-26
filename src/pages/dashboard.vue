@@ -147,10 +147,9 @@ async function downloadLCDPresenceExcel() {
         <VCardText>
           <!--
             Acquisition and Building Proposal were removed on 2026-09-23 with
-            their ERP feeds: buildings are maintained by spreadsheet now, so those
-            tables stopped being written and the tabs would have shown a frozen
-            snapshot that still looked live. LOI keeps syncing, so it stays -- and
-            with one report left there is nothing to tab between.
+            their tables. The building sync reads acquisitions from ERP again
+            since 2026-12-21, but only for building_status; the two reports were
+            not brought back. With one report left there is nothing to tab between.
           -->
           <ReportTab
             :report="dashboardStore.loi.report"

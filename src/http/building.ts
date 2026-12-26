@@ -2,7 +2,6 @@ import { deleteApi, getApi, postApi, postFormApi, putApi } from '@/utils/http'
 import { apiConfig } from '@/config/api'
 import type { ApiResponse, QueryParams } from '@/types/api'
 import type { Building, BuildingChange, BuildingDropdownOption, BuildingUpdateData, FilterOptions, PaginationParams, HostedBuildingImage, SaveBuildingRequest } from '@/types/building'
-import type { ImportResult } from '@/types/advertiser'
 
 // GET /buildings - List all buildings with optional pagination
 export function getBuildings(params?: PaginationParams): Promise<ApiResponse<Building[]>> {
@@ -30,18 +29,12 @@ export function putBuilding(id: number, data: BuildingUpdateData): Promise<ApiRe
   )
 }
 
-// POST /buildings/sync - Trigger manual sync
-/** Raise a building from the form. */
-export function createBuilding(payload: SaveBuildingRequest): Promise<ApiResponse<Building>> {
-  return postApi<ApiResponse<Building>>(apiConfig.endpoints.buildings_create, payload)
-}
-
 /**
- * Replace a building from the form.
+ * Save the building form: the project link, sellable, connectivity and
+ * resource_type. Everything else on a building comes from the ERP sync.
  *
- * Distinct from putBuilding, which writes only sellable, connectivity and
- * resource_type -- right for the mapping screen's inline edit, wrong for a form that
- * shows every column.
+ * Distinct from putBuilding, the mapping screen's inline edit, which leaves the
+ * project link alone.
  */
 export function saveBuilding(id: number, payload: SaveBuildingRequest): Promise<ApiResponse<Building>> {
   return putApi<ApiResponse<Building>>(
@@ -70,6 +63,7 @@ export function deleteBuildingImage(id: number, slot: string): Promise<ApiRespon
     apiConfig.endpoints.building_image_slot.replace(':id', String(id)).replace(':slot', slot))
 }
 
+// POST /buildings/sync - Run the ERP sync now rather than waiting for the timer
 export function syncBuildings(): Promise<ApiResponse<string>> {
   return postApi<ApiResponse<string>>(
     apiConfig.endpoints.buildings_sync,
@@ -77,32 +71,11 @@ export function syncBuildings(): Promise<ApiResponse<string>> {
   )
 }
 
-// GET /buildings/filter-options - Get filter options for dropdowns
-/**
- * With dryRun the file is checked and counted but nothing is written.
- *
- * A blank cell CLEARS on this import, unlike the price and brand imports where a
- * blank leaves the value alone. `cleared` counts the fields an upload will empty and
- * `notices` names each one, so the preview must be read before applying.
- */
-export function importBuildings(file: File, dryRun: boolean): Promise<ApiResponse<ImportResult>> {
-  const formData = new FormData()
-
-  formData.append('file', file)
-
-  return postFormApi<ApiResponse<ImportResult>>(
-    `${apiConfig.endpoints.buildings_import}?dry_run=${dryRun}`, formData)
-}
-
 export function exportBuildings(): Promise<Blob> {
   return downloadBuildingFile(apiConfig.endpoints.buildings_export)
 }
 
-export function downloadBuildingTemplate(): Promise<Blob> {
-  return downloadBuildingFile(apiConfig.endpoints.buildings_template)
-}
-
-/** Who changed what on one building, and when. The recovery path after a bad upload. */
+/** Who changed what on one building, and when: the ERP sync or a person in the form. */
 export function getBuildingChanges(
   id: number,
   params: Record<string, string | number> = {},
