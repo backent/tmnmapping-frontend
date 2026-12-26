@@ -7,6 +7,8 @@ import { extractApiError } from '@/utils/apiError'
 import { formatCalendarDate, isPastCalendarDate } from '@/utils/date'
 import { approvalTrack, latestEvent } from '@/utils/quotationDetail'
 import { isCustomPaymentTerms, paymentTermLines } from '@/utils/paymentTerms'
+import { isCustomTermsConditions, termsConditionLines } from '@/utils/termsConditions'
+import { useTermsMaster } from '@/composables/useTermsMaster'
 import type { TrackState } from '@/utils/quotationDetail'
 import { canDeleteQuotation, canEditQuotation } from '@/utils/quotationAccess'
 import { describeDiscounts, describeSelection, formatPercent, lineKey, lineName, linesOf, storedSide } from '@/utils/quotationLines'
@@ -245,6 +247,11 @@ const trackColor: Record<TrackState, string | undefined> = {
   todo: undefined,
   skipped: undefined,
 }
+
+// "Custom" means different from the master clauses (2026-12-23).
+const { master: masterConditions, load: loadMasterConditions } = useTermsMaster()
+
+loadMasterConditions()
 </script>
 
 <template>
@@ -565,6 +572,26 @@ const trackColor: Record<TrackState, string | undefined> = {
                       >
                         {{ line }}
                       </div>
+                    </dd>
+                    <dt>Terms &amp; conditions</dt>
+                    <dd>
+                      <VChip
+                        v-if="isCustomTermsConditions(quotation.terms_conditions, masterConditions)"
+                        size="x-small"
+                        color="warning"
+                        variant="tonal"
+                        class="mb-1"
+                      >
+                        Custom terms &amp; conditions
+                      </VChip>
+                      <ol class="ps-4">
+                        <li
+                          v-for="(line, index) in termsConditionLines(quotation.terms_conditions)"
+                          :key="index"
+                        >
+                          {{ line }}
+                        </li>
+                      </ol>
                     </dd>
                   </dl>
 

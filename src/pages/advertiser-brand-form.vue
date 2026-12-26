@@ -13,6 +13,12 @@ import {
   brandTermsToStore,
   hasOwnPaymentTerms,
 } from '@/utils/paymentTerms'
+import {
+  TERMS_CONDITIONS_MAX_LENGTH,
+  brandTermsConditionsToStore,
+  hasOwnTermsConditions,
+} from '@/utils/termsConditions'
+import { useTermsMaster } from '@/composables/useTermsMaster'
 
 const route = useRoute()
 const router = useRouter()
@@ -39,6 +45,7 @@ const form = ref<BrandDraft>({
   contact_phone: '',
   contact_email: '',
   payment_terms: '',
+  terms_conditions: '',
 })
 
 /**
@@ -51,6 +58,20 @@ const termsOwn = computed(() => hasOwnPaymentTerms(form.value.payment_terms))
 
 const termsError = computed(() => (form.value.payment_terms.length > PAYMENT_TERMS_MAX_LENGTH
   ? `Keep the payment terms under ${PAYMENT_TERMS_MAX_LENGTH} characters`
+  : ''))
+
+/**
+ * This brand's Terms & Conditions (2026-12-23), handled as its Terms Of Payment.
+ * Left empty, the brand uses the master clauses, shown as the placeholder.
+ */
+const { master: masterConditions, load: loadMasterConditions } = useTermsMaster()
+
+loadMasterConditions()
+
+const conditionsOwn = computed(() => hasOwnTermsConditions(form.value.terms_conditions))
+
+const conditionsError = computed(() => (form.value.terms_conditions.length > TERMS_CONDITIONS_MAX_LENGTH
+  ? `Keep the terms & conditions under ${TERMS_CONDITIONS_MAX_LENGTH} characters`
   : ''))
 
 /**
@@ -138,6 +159,7 @@ const fetchItem = async () => {
         contact_phone: item.contact_phone,
         contact_email: item.contact_email,
         payment_terms: item.payment_terms || '',
+        terms_conditions: item.terms_conditions || '',
       }
       loadedIndustryId.value = item.industry_id || null
     }
@@ -231,11 +253,17 @@ const submit = async () => {
 
     return
   }
+  if (conditionsError.value) {
+    errorMessage.value = conditionsError.value
+
+    return
+  }
 
   const payload: BrandPayload = {
     ...form.value,
     customer_id: customerId,
     payment_terms: brandTermsToStore(form.value.payment_terms),
+    terms_conditions: brandTermsConditionsToStore(form.value.terms_conditions, masterConditions.value),
   }
 
   isSaving.value = true
@@ -470,6 +498,44 @@ onUnmounted(() => store.clearCurrentItem())
                   @click="form.payment_terms = ''"
                 >
                   Use the standard wording
+                </VBtn>
+              </div>
+            </VCol>
+            <VCol cols="12">
+              <VTextarea
+                v-model="form.terms_conditions"
+                label="Terms & conditions"
+                :placeholder="masterConditions"
+                persistent-placeholder
+                rows="16"
+                auto-grow
+                :counter="TERMS_CONDITIONS_MAX_LENGTH"
+                :error-messages="conditionsError"
+                hint="One clause per line, without numbers: the document numbers them. New quotations for this brand start from these clauses. Leave empty to use the master terms & conditions, shown here."
+                persistent-hint
+                :disabled="isSaving"
+              >
+                <template #append-inner>
+                  <VChip
+                    v-if="conditionsOwn"
+                    size="x-small"
+                    color="info"
+                    variant="tonal"
+                  >
+                    Own terms
+                  </VChip>
+                </template>
+              </VTextarea>
+              <div class="d-flex justify-end">
+                <VBtn
+                  v-if="form.terms_conditions"
+                  size="small"
+                  variant="text"
+                  prepend-icon="ri-arrow-go-back-line"
+                  :disabled="isSaving"
+                  @click="form.terms_conditions = ''"
+                >
+                  Use the master terms
                 </VBtn>
               </div>
             </VCol>

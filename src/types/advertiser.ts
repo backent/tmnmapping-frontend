@@ -17,6 +17,9 @@ export interface Customer {
 
   /** That industry's name, read with it. Empty when there is none. */
   industry: string
+
+  /** Tax ID (NPWP), free text; empty when none (2026-12-23). Printed on its quotations. */
+  tax_id: string
   status: MasterDataStatus
   created_at: string
   updated_at: string
@@ -28,6 +31,9 @@ export interface CustomerPayload {
 
   /** An industry from the list, or 0 for none. */
   industry_id: number
+
+  /** Tax ID (NPWP); empty clears it. At most 50 characters. */
+  tax_id: string
   status: MasterDataStatus
 }
 
@@ -89,6 +95,12 @@ export interface Brand {
    */
   payment_terms: string
 
+  /**
+   * This brand's Terms & Conditions, one clause per line (2026-12-23). Empty: the
+   * template wording. A new quotation for the brand starts from it.
+   */
+  terms_conditions: string
+
   created_at: string
   updated_at: string
 }
@@ -110,6 +122,9 @@ export interface BrandPayload {
 
   /** Empty for the template wording. */
   payment_terms: string
+
+  /** Empty for the template wording (2026-12-23). */
+  terms_conditions: string
 }
 
 export interface SalesAssignment {

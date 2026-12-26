@@ -221,6 +221,9 @@ const handleImport = async (file: File) => {
                   >
                     Industry
                   </SortableTh>
+                  <th class="text-uppercase">
+                    Tax ID
+                  </th>
                   <SortableTh
                     column="status"
                     :order-by="orderBy"
@@ -250,6 +253,9 @@ const handleImport = async (file: File) => {
                   </td>
                   <td>
                     <span class="text-body-2">{{ item.industry || '—' }}</span>
+                  </td>
+                  <td>
+                    <span class="text-body-2 text-no-wrap">{{ item.tax_id || '—' }}</span>
                   </td>
                   <td>
                     <VChip
@@ -286,7 +292,7 @@ const handleImport = async (file: File) => {
                 </tr>
                 <tr v-if="items.length === 0">
                   <td
-                    :colspan="canManage ? 5 : 4"
+                    :colspan="canManage ? 6 : 5"
                     class="text-center text-disabled py-8"
                   >
                     No customers yet. Download the template, fill it in, then use Import.
